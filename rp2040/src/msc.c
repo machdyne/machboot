@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include "msc.h"
 #include "xlink.h"
+#include "znet.h"
 #include "xlink_io.h"
 
 #include "../../fw/xlink_proto.h"
@@ -40,6 +41,24 @@ static uint32_t ev_at, last_poll;
 static int probe_i;
 static const uint16_t probe_ms[] = { 20, 40, 70, 100, 150, 250, 400, 600, 1000, 1500, 2500, 4000 };
 #define N_PROBES (int)(sizeof(probe_ms) / sizeof(probe_ms[0]))
+/* after a system starts (msc_link_watch): on from the last probe, once a
+   second for this long -- Zeitlos's netx answers only once the OS is up */
+#define T_WATCH_MS	40000
+#define T_WATCH_EVERY	1000
+static int watching;
+static uint32_t watch_at;
+/* who answered the last HELLO: machboot (its FLAGS mean what
+   fw/xlink_proto.h says) or Zeitlos (znet.c; its FLAGS differ). Until one
+   has, FLAGS are not acted on. */
+static int mb_seen, zeitlos;
+/* HELLOs nobody answered since the link came up: something with the link
+   in its gateware but nothing behind it (Zeitlos with flash net, not
+   netx). Each costs the main loop T_HELLO_WAIT_MS, so after this many the
+   link is let go of until the next event. */
+static int hello_miss;
+#define N_HELLO_MISS	45
+static void say(const char *fmt, ...);
+static void mb_hello(void);
 #define T_POLL_MS 20
 static const msc_hooks_t *hooks;
 
@@ -90,7 +109,7 @@ static int call(int op, uint32_t lba, uint32_t n, const uint8_t *data, int *stat
 		return -2;		/* (from USB, during a request): not now, and not a lost link */
 	msg[0] = (uint8_t)op;
 	msg[1] = ++tag;
-	msg[2] = pc;
+	msg[2] = zeitlos ? znet_pc(pc) : pc;
 	msg[3] = 0;
 	int len = 4;
 	if (op == OP_READ || op == OP_WRITE) {
@@ -123,10 +142,35 @@ static void hello(void)
 	int st;
 	hello_at = xio_ms();
 	if (call(OP_HELLO, 0, 0, 0, &st) >= 12 && st == 0) {
+		if (rep[5] == ZN_SYSTEM) {
+			/* Zeitlos (src/znet.c): no card to share, its network instead */
+			zeitlos = 1;
+			mb_seen = 0;
+			shared = 0;
+			sectors = 0;
+			watching = 0;
+			hello_miss = 0;
+			znet_attach(rep[6] & ZN_CAP_NET);
+			return;
+		}
+		if (zeitlos) {
+			zeitlos = 0;
+			znet_attach(0);
+		}
+		int first = !mb_seen;
+		mb_seen = 1;
+		watching = 0;
+		hello_miss = 0;
 		shared = rep[4] & 1;
 		sectors = get32(rep + 8);
+		if (first)
+			mb_hello();		/* (uses rep: after the above) */
 	} else {
 		shared = 0;
+		if (!mb_seen && !zeitlos && lstate == L_UP && ++hello_miss >= N_HELLO_MISS) {
+			say("link: answers, but nothing behind it says HELLO: let go of it");
+			msc_link_drop();
+		}
 	}
 }
 
@@ -147,10 +191,23 @@ void msc_link_event(void)
 	lstate = L_PROBE;
 	ev_at = xio_ms();
 	probe_i = 0;
+	watching = 0;
+}
+
+void msc_link_watch(void)
+{
+	if (lstate == L_UP)
+		return;
+	msc_link_event();
+	watching = 1;
 }
 
 void msc_link_drop(void)
 {
+	if (zeitlos)
+		znet_attach(0);
+	zeitlos = 0;
+	mb_seen = 0;
 	lstate = L_DOWN;
 	link_up = 0;
 	shared = 0;
@@ -186,6 +243,13 @@ static void greet(const xl_status_t *s)
 	gen_seen = s->flags >> 4;
 	gen_valid = 1;
 	shared = s->flags & F_SHARED;
+	hello_miss = 0;
+	hello();		/* machboot's: the settings and any note (mb_hello) */
+}
+
+/* the first HELLO machboot answered: hand it the settings, then the note */
+static void mb_hello(void)
+{
 	if (hooks && hooks->settings_get) {
 		int n = hooks->settings_get((char *)msg + 4, XL_MAX - 4);
 		if (n > 0) {
@@ -193,7 +257,6 @@ static void greet(const xl_status_t *s)
 			xl_call(msg, 4 + n, rep, sizeof(rep), T_CALL_MS);
 		}
 	}
-	hello();
 	note_out();
 }
 
@@ -346,25 +409,39 @@ void msc_tick(void)
 	uint32_t now = xio_ms();
 	if (lstate == L_PROBE) {
 		if (probe_i >= N_PROBES) {
-			lstate = L_DOWN;
-			return;
+			if (!watching || now - ev_at >= T_WATCH_MS) {
+				lstate = L_DOWN;
+				watching = 0;
+				return;
+			}
+			if (now - watch_at < T_WATCH_EVERY)
+				return;
+			watch_at = now;
+		} else {
+			if (now - ev_at < probe_ms[probe_i])
+				return;
+			probe_i++;
+			watch_at = now;
 		}
-		if (now - ev_at < probe_ms[probe_i])
-			return;
-		probe_i++;
 		if (xl_status(&s) == 0)
 			greet(&s);
 		return;
 	}
-	if (lstate != L_UP || now - last_poll < T_POLL_MS)
+	if (lstate != L_UP || (!zeitlos && now - last_poll < T_POLL_MS))
 		return;
 	last_poll = now;
 	if (xl_status(&s)) {
 		msc_link_drop();
 		return;
 	}
-	if (s.flags & (F_STARTING | F_SETTINGS | XL_F_REQUEST))
+	if (zeitlos) {
+		if (znet_tick(&s)) {
+			msc_link_drop();
+			return;
+		}
+	} else if (mb_seen && (s.flags & (F_STARTING | F_SETTINGS | XL_F_REQUEST))) {
 		on_flags(s.flags);
+	}
 	if (lstate == L_UP && now - hello_at >= T_HELLO_MS)
 		hello();
 }
@@ -381,6 +458,10 @@ int msc_ready(uint8_t *key, uint8_t *asc, uint8_t *ascq)
 		/* as before the request (machboot does not share the card while it
 		   asks): the PC sees nothing change, and does not start probing */
 		*key = 0x02; *asc = 0x3A; *ascq = 0x00;		/* NOT READY, medium not present */
+		return 0;
+	}
+	if (zeitlos) {
+		*key = 0x02; *asc = 0x3A; *ascq = 0x00;		/* Zeitlos: no card here */
 		return 0;
 	}
 	if (lstate != L_UP || xl_status(&s)) {

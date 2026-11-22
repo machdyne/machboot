@@ -298,17 +298,20 @@ sv-test:
 	$(HOSTCC) -Wall -Wextra -Irp2040/src rp2040/tests/test_djtag.c rp2040/src/djtag.c -o $(B)/test_djtag
 	$(B)/test_djtag
 	$(HOSTCC) -Wall -Wextra -Wno-unused-parameter -DMB_HOST -Irp2040/src -Ifw rp2040/tests/test_xlink.c \
-		rp2040/src/xlink.c rp2040/src/msc.c rp2040/src/cache.c fw/xlink.c -o $(B)/test_xlink
+		rp2040/src/xlink.c rp2040/src/msc.c rp2040/src/znet.c rp2040/tests/zn_usb_null.c rp2040/src/cache.c fw/xlink.c -o $(B)/test_xlink
 	$(B)/test_xlink
 	$(HOSTCC) -Wall -Wextra -Irp2040/src rp2040/tests/test_ecp5.c rp2040/src/ecp5.c -o $(B)/test_ecp5
 	$(B)/test_ecp5
 	$(HOSTCC) -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -DMB_HOST -Irp2040/src -Ifw rp2040/tests/test_sv.c \
-		rp2040/src/sv.c rp2040/src/ecp5.c rp2040/src/msc.c rp2040/src/xlink.c rp2040/src/store.c rp2040/src/cache.c fw/xlink.c -o $(B)/test_sv
+		rp2040/src/sv.c rp2040/src/ecp5.c rp2040/src/msc.c rp2040/src/znet.c rp2040/tests/zn_usb_null.c rp2040/src/xlink.c rp2040/src/store.c rp2040/src/cache.c fw/xlink.c -o $(B)/test_sv
 	$(B)/test_sv
 	$(HOSTCC) -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -DMB_HOST -Irp2040/src -Ifw rp2040/tests/test_systems.c \
-		rp2040/src/sv.c rp2040/src/ecp5.c rp2040/src/msc.c rp2040/src/xlink.c rp2040/src/store.c rp2040/src/cache.c \
-		fw/xlink.c -o $(B)/test_systems
+		rp2040/src/sv.c rp2040/src/ecp5.c rp2040/src/msc.c rp2040/src/znet.c rp2040/tests/zn_usb_null.c rp2040/src/xlink.c \
+		rp2040/src/store.c rp2040/src/cache.c fw/xlink.c -o $(B)/test_systems
 	$(B)/test_systems
+	$(HOSTCC) -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -DMB_HOST -Irp2040/src -Ifw rp2040/tests/test_znet.c \
+		rp2040/src/xlink.c rp2040/src/msc.c rp2040/src/znet.c rp2040/src/cache.c -o $(B)/test_znet
+	$(B)/test_znet
 
 test: host sv-test xlink-test sim
 

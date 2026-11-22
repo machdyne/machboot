@@ -56,6 +56,8 @@ static uint32_t crc32(const uint8_t *p, uint32_t n)
 	return ~c;
 }
 
+static uint32_t menu_board = 0x202;	/* Sergei ML2 */
+
 static void make_menu(uint32_t idcode, uint32_t len)
 {
 	memset(menu_area, 0xFF, sizeof(menu_area));
@@ -64,7 +66,7 @@ static void make_menu(uint32_t idcode, uint32_t len)
 	menu_hdr_t h;
 	memset(&h, 0, sizeof(h));
 	memcpy(h.magic, MENU_MAGIC, 4);
-	h.version = 1; h.idcode = idcode; h.length = len; h.crc = crc32(bit, len); h.board = 0x202;
+	h.version = 1; h.idcode = idcode; h.length = len; h.crc = crc32(bit, len); h.board = menu_board;
 	strcpy(h.name, "machboot test menu");
 	memcpy(menu_area, &h, sizeof(h));
 }
@@ -174,7 +176,13 @@ int main(void)
 	CHECK(sv_loads() == 1, "Start: that reset boots the module's flash, no menu");
 	f0 = frames_total;
 	run(10000);
-	CHECK(frames_total == f0, "  10 s of the system running: the RP2040 does not touch XA-XD");
+	/* an ML2: the RP2040 watches for Zeitlos's network (src/znet.c) --
+	   after the usual probes, once a second -- and stops after 40 s */
+	CHECK(frames_total - f0 >= 12 && frames_total - f0 <= 12 + 8, "  ML2, 10 s of the system: a probe a second (Zeitlos's network)");
+	run(32000);
+	f0 = frames_total;
+	run(10000);
+	CHECK(frames_total == f0, "  ... and after 40 s, not one more");
 
 	/* 4. the system reboots (or the reset button): the menu again */
 	reset_pulse();
@@ -248,6 +256,21 @@ int main(void)
 	menu_area[MENU_HDR + 1234] ^= 1;
 	sv_init(&sv_io, 1);
 	CHECK(!sv_menu_ok(), "a damaged menu (CRC): not used");
+
+	/* 11. an ML1 (its console on XC/XD): after Start, not one frame */
+	menu_board = 0x102;
+	make_menu(0x41112043u, 40000);
+	sv_init(&sv_io, 1);
+	run(50);
+	refuse_enable = 0;
+	run(1000);
+	CHECK(sv_loads() >= 1 && fpga_machboot, "ML1: machboot runs");
+	usbd_before_start();
+	reset_pulse();
+	run(100);
+	f0 = frames_total;
+	run(10000);
+	CHECK(frames_total == f0, "  ML1, 10 s of the system running: the RP2040 does not touch XA-XD");
 
 	printf(fails ? "FAIL power-on: %d failures\n" : "ok   power-on, settings, Start: 0 failures\n", fails);
 	return fails != 0;

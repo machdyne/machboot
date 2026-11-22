@@ -32,6 +32,7 @@ void msc_hooks(const msc_hooks_t *h);
 void msc_set_pc(int configured);	/* a PC has configured our USB */
 void msc_tick(void);			/* call often: probing, polling, a HELLO every second */
 void msc_link_event(void);		/* something may have loaded machboot: probe for a while */
+void msc_link_watch(void);		/* a system has started: probe longer, once a second (Zeitlos, src/znet.c) */
 void msc_link_drop(void);		/* machboot is gone (a reset): let go of the link */
 int msc_link_state(void);		/* 0 down, 1 probing, 2 up */
 

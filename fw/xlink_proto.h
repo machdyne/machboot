@@ -26,6 +26,8 @@
 #define XL_OP_CHUNK	9	/* [off 4][n 4]: n bytes of the file a PUT copies; reply status XL_R_* */
 #define XL_OP_DONE	10	/* [kind][result][0][0] + data: the request's outcome */
 #define XL_OP_NOTE	11	/* text for machboot to show (a system that did not start) */
+/* 12 and 13 are Zeitlos's (NET_PUT, NET_GET: rp2040/src/znet.c, docs/zeitlos-net.md);
+   a HELLO reply whose data byte 1 is 0x5A is Zeitlos's, never machboot's */
 
 #define XL_F_SHARED	0x01
 #define XL_F_STARTING	0x02

@@ -33,6 +33,15 @@ static char run_name[24];
 static char note[100];
 #define RUN_BLANK_MS	500	/* the FPGA blank before a system from the cache goes in */
 
+/* the stored menu is for an ML2 (its board: carrier | module << 8). Only
+   there does a started system get watched for on XA-XD (msc_link_watch,
+   Zeitlos's network): on an ML1 Zeitlos has its console on XC/XD, and the
+   RP2040 cannot tell the two modules apart by their FPGA. */
+static int module_ml2(void)
+{
+	return menu_ok && ((((const menu_hdr_t *)io->menu)->board >> 8) & 0xff) == 2;
+}
+
 static uint32_t crc32(const uint8_t *p, uint32_t n)
 {
 	static uint32_t tab[256];
@@ -194,8 +203,11 @@ static void run(void)
 		last = ecp5_load(b, run_len, id, yield);
 	say("run: %s: %s (IDCODE read %08x, %u ms)", run_name, ecp5_error(last),
 	    (unsigned)ecp5_last_idcode, (unsigned)(io->ms() - t0));
-	if (last == ECP5_OK)
+	if (last == ECP5_OK) {
+		if (module_ml2())
+			msc_link_watch();	/* Zeitlos may answer, once it is up (src/znet.c) */
 		return;				/* the system runs; its reset brings the menu */
+	}
 	if (last == ECP5_ABORTED) {
 		say("run: the PC took JTAG");
 		return;
@@ -227,6 +239,8 @@ void sv_tick(void)
 		if (pass) {
 			pass = 0;		/* machboot's own Start: the system boots */
 			say("reset: machboot started the system");
+			if (module_ml2())
+				msc_link_watch();	/* Zeitlos may answer, once it is up (src/znet.c) */
 		} else if (menu_ok && !pc) {
 			want_load = 1;		/* the reset button, or the system's reboot */
 			say("reset: back to the menu");

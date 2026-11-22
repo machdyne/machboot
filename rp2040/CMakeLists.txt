@@ -19,6 +19,8 @@ add_executable(machboot-sv
 	src/xlink_rp2040.c
 	src/msc.c
 	src/msc_tusb.c
+	src/znet.c
+	src/znet_tusb.c
 	src/ecp5.c
 	src/store.c
 	src/cache.c
@@ -36,7 +38,9 @@ target_compile_definitions(machboot-sv PRIVATE PICO_FLASH_SIZE_BYTES=0x1000000)
 # Sergei's and Mozart's crystal takes longer to start than the Pico's: the
 # SDK's default wait (1 ms) makes the RP2040's start less reliable there.
 target_compile_definitions(machboot-sv PRIVATE PICO_XOSC_STARTUP_DELAY_MULTIPLIER=64)
-target_include_directories(machboot-sv PRIVATE src)
+# TinyUSB's ECM class (src/znet_tusb.c) shares its code with RNDIS: its
+# header, and (src/znet_tusb.c) a stub for the one RNDIS call
+target_include_directories(machboot-sv PRIVATE src ${PICO_TINYUSB_PATH}/lib/networking)
 target_compile_options(machboot-sv PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(machboot-sv pico_stdlib pico_unique_id hardware_uart hardware_clocks hardware_spi hardware_flash hardware_sync
 	tinyusb_device)

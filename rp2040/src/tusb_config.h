@@ -14,6 +14,7 @@
 #define CFG_TUD_VENDOR		1
 #define CFG_TUD_MSC		1
 #define CFG_TUD_HID		0
+#define CFG_TUD_ECM_RNDIS	1	/* Zeitlos's network (src/znet_tusb.c) */
 #define CFG_TUD_MIDI		0
 
 #define CFG_TUD_CDC_RX_BUFSIZE	1024
