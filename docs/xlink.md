@@ -17,7 +17,9 @@ card reader; next, settings and installs.
 
 The FPGA balls are the modules' own pad nets (`pcb/ml1_v2`, `pcb/ml2_v0`).
 The roles are chosen so that the RP2040 never drives XC: Zeitlos's ML1
-images put their UART's TX there (and RX on XD, an input to them).
+images used to put their UART's TX there (and RX on XD, an input to them).
+Zeitlos now has the link itself on every module, its console on the
+module's UART (docs/zeitlos-net.md).
 
 The RP2040 drives XA, XB and XD only while machboot answers. Otherwise
 all four are inputs, and it probes -- one 6-byte STATUS frame -- only in
@@ -26,8 +28,9 @@ its own load of the menu, or the end of a PC's JTAG session (12 probes
 over 4 s, then quiet). If the first byte back is not 0x5A, it lets go
 again. While machboot answers it polls STATUS every 20 ms; when a reset
 comes (machboot's Start, a reboot) it lets go at once, so a system that
-uses these balls -- Zeitlos's ML1 builds have their console on XC/XD --
-never sees a frame (tested: 10 s of a running system, not one).
+uses these balls never sees a frame from machboot's own polling. After a
+system starts, the RP2040 watches for Zeitlos for 40 s more (once a
+second: docs/zeitlos-net.md).
 The FPGA side has pull-ups on XA, XB and XD, and drives XC only while
 CS is low.
 

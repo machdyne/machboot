@@ -176,9 +176,9 @@ int main(void)
 	CHECK(sv_loads() == 1, "Start: that reset boots the module's flash, no menu");
 	f0 = frames_total;
 	run(10000);
-	/* an ML2: the RP2040 watches for Zeitlos's network (src/znet.c) --
+	/* the RP2040 watches for Zeitlos's network (src/znet.c) --
 	   after the usual probes, once a second -- and stops after 40 s */
-	CHECK(frames_total - f0 >= 12 && frames_total - f0 <= 12 + 8, "  ML2, 10 s of the system: a probe a second (Zeitlos's network)");
+	CHECK(frames_total - f0 >= 12 && frames_total - f0 <= 12 + 8, "  10 s of the system: a probe a second (Zeitlos's network)");
 	run(32000);
 	f0 = frames_total;
 	run(10000);
@@ -257,7 +257,7 @@ int main(void)
 	sv_init(&sv_io, 1);
 	CHECK(!sv_menu_ok(), "a damaged menu (CRC): not used");
 
-	/* 11. an ML1 (its console on XC/XD): after Start, not one frame */
+	/* 11. an ML1 (Zeitlos has the link there too): after Start, the same watch */
 	menu_board = 0x102;
 	make_menu(0x41112043u, 40000);
 	sv_init(&sv_io, 1);
@@ -270,7 +270,7 @@ int main(void)
 	run(100);
 	f0 = frames_total;
 	run(10000);
-	CHECK(frames_total == f0, "  ML1, 10 s of the system running: the RP2040 does not touch XA-XD");
+	CHECK(frames_total - f0 >= 12 && frames_total - f0 <= 12 + 8, "  ML1, 10 s of the system: a probe a second, as on an ML2");
 
 	printf(fails ? "FAIL power-on: %d failures\n" : "ok   power-on, settings, Start: 0 failures\n", fails);
 	return fails != 0;

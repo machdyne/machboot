@@ -143,11 +143,12 @@ static void hello(void)
 	hello_at = xio_ms();
 	if (call(OP_HELLO, 0, 0, 0, &st) >= 12 && st == 0) {
 		if (rep[5] == ZN_SYSTEM) {
-			/* Zeitlos (src/znet.c): no card to share, its network instead */
+			/* Zeitlos (src/znet.c): its network, and its card while its
+			   `share` serves it (the same READ/WRITE/EJECT as machboot's) */
 			zeitlos = 1;
 			mb_seen = 0;
-			shared = 0;
-			sectors = 0;
+			shared = rep[4] & 1;
+			sectors = get32(rep + 8);
 			watching = 0;
 			hello_miss = 0;
 			znet_attach(rep[6] & ZN_CAP_NET);
@@ -458,10 +459,6 @@ int msc_ready(uint8_t *key, uint8_t *asc, uint8_t *ascq)
 		/* as before the request (machboot does not share the card while it
 		   asks): the PC sees nothing change, and does not start probing */
 		*key = 0x02; *asc = 0x3A; *ascq = 0x00;		/* NOT READY, medium not present */
-		return 0;
-	}
-	if (zeitlos) {
-		*key = 0x02; *asc = 0x3A; *ascq = 0x00;		/* Zeitlos: no card here */
 		return 0;
 	}
 	if (lstate != L_UP || xl_status(&s)) {

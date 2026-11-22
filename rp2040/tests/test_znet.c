@@ -67,9 +67,28 @@ void xl_wr(uint32_t off, uint32_t v)
 #include ZEITLOS_XLINK_ETH
 #undef flags
 #undef reply
+#undef R_MAGIC
+#undef R_RX
+#undef R_TX
+#undef R_FLAGS
+#undef R_FRAMES
+#undef B_RX
+#undef B_TX
+#undef MAGIC
+#undef XLINK_TXQ
+#define XLCARD_HOST
+#define reply xc_reply
+#include ZEITLOS_XLCARD
+#undef reply
 #else
 #include "zeitlos_side.h"
 #endif
+
+/* the card share serves, and whose turn the link is */
+static uint8_t disk[2048][512];
+static int card_mode, ejected;
+int usbd_card_read(uint32_t lba, uint8_t *buf, uint32_t n) { memcpy(buf, disk[lba], n * 512); return 0; }
+int usbd_card_write(uint32_t lba, const uint8_t *buf, uint32_t n) { memcpy(disk[lba], buf, n * 512); return 0; }
 
 static uint8_t netx_in[64][1514];
 static uint16_t netx_in_n[64];
@@ -82,6 +101,11 @@ static void zeitlos(void)
 		return;
 	if (rx_full)
 		zeitlos_ops[rxbuf[0]]++;
+	if (card_mode) {
+		if (xlc_serve() & 2)
+			ejected = 1;
+		return;
+	}
 	uint16_t n = xlink_eth_recv(f, sizeof(f));
 	if (n) {
 		int i = netx_got++ % 64;
@@ -255,7 +279,39 @@ int main(void)
 	run(50);
 	CHECK(netx_got - a0 == 200 && pc_got - b0 == 200, "200 frames each way at once: none lost");
 
-	/* 7. the system goes (a reset): the PC's network goes down */
+	/* 7. share: netx steps aside, the card is the PC's (xlcard.c) */
+	for (i = 0; i < 2048; i++) memset(disk[i], (uint8_t)(i * 13 + 1), 512);
+	xlink_eth_pause(1);
+	card_mode = 1;
+	xlc_begin(2048, 1);
+	run(50);
+	CHECK(msc_ready(&key, &asc, &ascq) == 0 && key == 0x06, "share: the PC is told the medium changed");
+	CHECK(msc_ready(&key, &asc, &ascq) == 1 && msc_sectors() == 2048, "  then the card is there, 2048 sectors (1 MB)");
+	static uint8_t cb[8 * 512];
+	CHECK(msc_read(100, cb, 5) == 0 && !memcmp(cb, disk[100], 5 * 512), "  the PC reads 5 sectors (two requests), each right");
+	for (i = 0; i < 4 * 512; i++) cb[i] = (uint8_t)(i ^ 0xA5);
+	CHECK(msc_write(300, cb, 4) == 0 && !memcmp(disk[300], cb, 4 * 512), "  and writes 4: on the card");
+	CHECK(msc_read(2047, cb, 1) == 0 && cb[0] == (uint8_t)(2047 * 13 + 1), "  the last sector");
+	frame(f, 60, 7);
+	f0 = netx_got;
+	znet_from_pc(f, 60);
+	run(20);
+	CHECK(netx_got == f0, "  a frame from the PC meanwhile: dropped (netx has stepped aside)");
+	msc_eject();
+	run(5);
+	CHECK(ejected, "  the PC ejects: share hears EJECT");
+	xlc_end();
+	card_mode = 0;
+	xlink_eth_pause(0);
+	run(50);
+	CHECK(msc_ready(&key, &asc, &ascq) == 0 && asc == 0x3A, "  given back: no medium again");
+	frame(f, 60, 8);
+	f0 = netx_got;
+	znet_from_pc(f, 60);
+	run(10);
+	CHECK(netx_got == f0 + 1, "  and netx's network is back");
+
+	/* 8. the system goes (a reset): the PC's network goes down */
 	gateware = 0;
 	run(100);
 	CHECK(!znet_active() && !usb_link && msc_link_state() == 0, "the link gone: the PC's cable is out");
