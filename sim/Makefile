@@ -61,12 +61,14 @@ $(B)/sim-xl.cc: $(addprefix ../,$(RTL)) ../rtl/mb_xlink.v ../build/bootrom-sram.
 	mkdir -p $(B)
 	cd .. && $(YOSYS) -q -l build/sim/yosys-xl.log -p "read_verilog -DMB_XLINK -DMB_SIM_SECHZIG $(RTL) rtl/mb_xlink.v; hierarchy -top sim_top; proc; flatten; tribuf -formal; opt_clean; write_cxxrtl -O6 build/sim/sim-xl.cc"
 
-$(B)/sim-xl: sim_main.cc usbhost.inc xlink.inc $(B)/sim-xl.cc ../rp2040/src/xlink.c ../rp2040/src/msc.c ../rp2040/src/cache.c
+$(B)/sim-xl: sim_main.cc usbhost.inc xlink.inc $(B)/sim-xl.cc ../rp2040/src/xlink.c ../rp2040/src/msc.c ../rp2040/src/cache.c ../rp2040/src/znet.c ../rp2040/tests/zn_usb_null.c
 	sed 's/#include "sim.cc"/#include "sim-xl.cc"/' sim_main.cc > $(B)/sim_main_xl.cc
 	$(CC) -O2 -c -I../rp2040/src ../rp2040/src/xlink.c -o $(B)/rp_xlink.o
 	$(CC) -O2 -c -I../rp2040/src ../rp2040/src/msc.c -o $(B)/rp_msc.o
 	$(CC) -O2 -c -I../rp2040/src ../rp2040/src/cache.c -o $(B)/rp_cache.o
-	$(CXX) -std=c++14 -O3 $(SIMFLAGS) -DMB_SIM_XLINK -I. -I$(CXXRTL_INC) -I$(B) -I../tests -I../rp2040/src $(B)/sim_main_xl.cc ../tests/sdmodel.c $(B)/rp_xlink.o $(B)/rp_msc.o $(B)/rp_cache.o -o $@
+	$(CC) -O2 -c -I../rp2040/src ../rp2040/src/znet.c -o $(B)/rp_znet.o
+	$(CC) -O2 -c -I../rp2040/src ../rp2040/tests/zn_usb_null.c -o $(B)/rp_zn_usb_null.o
+	$(CXX) -std=c++14 -O3 $(SIMFLAGS) -DMB_SIM_XLINK -I. -I$(CXXRTL_INC) -I$(B) -I../tests -I../rp2040/src $(B)/sim_main_xl.cc ../tests/sdmodel.c $(B)/rp_xlink.o $(B)/rp_msc.o $(B)/rp_cache.o $(B)/rp_znet.o $(B)/rp_zn_usb_null.o -o $@
 
 # a Sechzig module's flash: a system for the 45F at 0 (what Start boots)
 $(B)/sechzig-flash.bin: ../tests/run_host.py
