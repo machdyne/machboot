@@ -11,8 +11,8 @@
 #include <stdint.h>
 #include "flash.h"
 
-#define MB_VERSION_STR	"0.4"
-#define MB_VERSION	0x000400
+#define MB_VERSION_STR	"0.5"
+#define MB_VERSION	0x000500
 
 /* boot-slot layout (docs/flash-layout.md) */
 #define BOOT_SLOT	0x000000u
