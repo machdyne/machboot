@@ -397,7 +397,7 @@ measure: $(B)/machboot-$(BOARD).bin $(B)/$(BOARD)-45f.bit
 sim: $(B)/bootrom.hex $(B)/font.hex $(B)/fw.img $(B)/bootrom-sram.hex $(B)/fw-ram.hex $(B)/fw-sechzig-ram.hex $(B)/machboot-$(BOARD).bin
 	$(MAKE) -C sim YOSYS="$(YOSYS)"
 
-host: $(B)/font.hex $(B)/fw.img
+host: $(B)/font.hex $(B)/fw.img $(B)/fw-mx.img
 	$(MAKE) -C fw/host
 
 # -- the RP2040 supervisor (Sergei, Mozart): docs/rp2040.md -------------------------
