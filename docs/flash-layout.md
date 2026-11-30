@@ -54,6 +54,19 @@ region at 0x100000) and machboot never writes it. The menu and the
 systems in the list are in the RP2040's flash and are loaded into the
 FPGA over JTAG (docs/power-on.md has that flash's layout).
 
+## The MX modules (Artix-7), 4 MB
+
+```
+0x000000  machboot's bitstream, compressed (about 0.95 MB)
+0x120000  its firmware (header; a payload too big for the space above goes below it)
+0x12E000  settings, 8 KB
+0x130000  system slot, 1,856 KB     the installed system, compressed
+0x300000  Zeitlos region, 1 MB      machboot never touches it
+```
+
+The slot is started by IPROG with WBSTAR = 0x130000, not PROGRAMN.
+`tools/mkslot.py --mx` builds the image; docs/mx.md has the details.
+
 ## Whole-flash images
 
 `tools/mkimage.py` builds one:

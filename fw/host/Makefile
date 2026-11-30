@@ -11,7 +11,7 @@ B = ../../build/host
 SRC_SECHZIG = $(filter-out ../usbd.c ../selfinst.c ../install.c,$(SRC)) ../xlink.c ../selfinst_none.c ../install_none.c ../systems.c \
       ../ui_systems.c ../page_systems.c ../page_sysinst.c
 
-all: $(B)/mbhost $(B)/mbhost-sechzig $(B)/mbhost-slot
+all: $(B)/mbhost $(B)/mbhost-sechzig $(B)/mbhost-slot $(B)/mbhost-mx $(B)/test_xc7c
 	cd ../.. && python3 tests/run_host.py
 
 $(B)/mbhost: hw_host.c usbh_model.inc usbd_host.c xlink_host.c ../../rp2040/src/cache.c ../../rp2040/src/cache.h $(SRC) ../*.h ../../tests/sdmodel.c ../../tests/sdmodel.h
@@ -35,3 +35,14 @@ clean:
 SRC_SLOT = $(filter-out ../page_start.c ../page_update.c,$(SRC)) ../systems.c ../ui_systems.c ../page_systems.c ../page_sysinst.c
 $(B)/mbhost-slot: $(B)/mbhost $(SRC_SLOT) ../*.h
 	$(CC) $(CFLAGS) -DMB_SYSTEMS -DMB_SLOT $(SRC_SLOT) $(B)/hw_host.o $(B)/usbd_host.o $(B)/xlink_host.o $(B)/cache.o $(B)/sdmodel.o -o $@
+
+# an MX module installed (docs/mx.md): the slot's list with the RP2040's
+# link, and the slot written compressed (fw/xc7c.c)
+SRC_MX = $(filter-out ../usbd.c ../selfinst.c,$(SRC_SLOT)) ../xlink.c ../selfinst_none.c ../xc7c.c
+$(B)/mbhost-mx: $(B)/mbhost $(SRC_MX) ../*.h
+	$(CC) $(CFLAGS) -DMB_SYSTEMS -DMB_SLOT -DXC7 $(SRC_MX) $(B)/hw_host.o $(B)/usbd_host.o $(B)/xlink_host.o $(B)/cache.o $(B)/sdmodel.o -o $@
+
+# fw/xc7c.c alone, against tools/xc7compress.py (tests/run_host.py)
+$(B)/test_xc7c: test_xc7c.c ../xc7c.c ../xc7c.h ../xc7_a35t.h
+	mkdir -p $(B)
+	$(CC) -O2 -Wall -Wextra -I.. test_xc7c.c ../xc7c.c -o $@

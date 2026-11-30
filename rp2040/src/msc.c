@@ -447,6 +447,11 @@ void msc_tick(void)
 		hello();
 }
 
+int msc_link_is_up(void)
+{
+	return lstate == L_UP;
+}
+
 int msc_link(void)
 {
 	return link_up;

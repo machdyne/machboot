@@ -28,7 +28,11 @@ const char *board_name(uint32_t board)
 	static char s[16];
 	uint32_t m = (board >> 8) & 0xff;
 	if ((board & 0xff) == 2 || (board & 0xff) == 3) {
-		mb_snprintf(s, sizeof(s), "%s ML%u", (board & 0xff) == 2 ? "Sergei" : "Mozart", m);
+		/* module 0x10: an MX (Artix-7), MX1 or MX2, which one build serves */
+		if (m == 0x10)
+			mb_snprintf(s, sizeof(s), "%s MX", (board & 0xff) == 2 ? "Sergei" : "Mozart");
+		else
+			mb_snprintf(s, sizeof(s), "%s ML%u", (board & 0xff) == 2 ? "Sergei" : "Mozart", m);
 		return s;
 	}
 	switch (board & 0xff) {

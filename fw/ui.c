@@ -383,6 +383,11 @@ __attribute__((noinline)) static int page_key(int k)
 {
 	/* returns 1 if the page used the key */
 #ifdef MB_SYSTEMS
+	if (multi() && cur == S_START && !sys_n && k == KEY_ENTER) {
+		/* nothing to start yet: Enter goes where something can be had */
+		go_section(S_UPDATE);
+		return 1;
+	}
 	if (multi() && cur == S_START)
 		return ovl_use(OVL_START) && systems_start_key(k);
 	if (multi() && cur == S_UPDATE)
@@ -709,9 +714,14 @@ void boot_module(void)
 	sys_wr(SYS_RECONFIG, RECONFIG_KEY);
 	ms_sleep(500);
 
-	/* still here: PROGRAMN did not reconfigure the FPGA */
-	draw_startup("The FPGA did not restart (PROGRAMN).", C_LRED, 0, 0);
-	con_puts("PROGRAMN was pulled but the FPGA did not reconfigure.\n");
+	/* still here: PROGRAMN (on an MX: IPROG) did not reconfigure the FPGA */
+	if (MB_IDCODE_XILINX(mb.idcode)) {
+		draw_startup("The FPGA did not restart (IPROG).", C_LRED, 0, 0);
+		con_puts("IPROG was sent but the FPGA did not reconfigure.\n");
+	} else {
+		draw_startup("The FPGA did not restart (PROGRAMN).", C_LRED, 0, 0);
+		con_puts("PROGRAMN was pulled but the FPGA did not reconfigure.\n");
+	}
 	ms_sleep(3000);
 }
 

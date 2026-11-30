@@ -15,6 +15,8 @@ permissions:
 env:
   RISCV_GCC: https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v14.2.0-3/xpack-riscv-none-elf-gcc-14.2.0-3-linux-x64.tar.gz
   ARM_GCC: https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v14.2.1-1.1/xpack-arm-none-eabi-gcc-14.2.1-1.1-linux-x64.tar.gz
+  # the MX modules (Artix-7): openXC7's release package (docs/mx.md)
+  OPENXC7_PKG: https://github.com/openXC7/distribution/releases/download/2026-11-27/openxc7-toolchain-linux-x86-64-20261127.tgz
 
 jobs:
   build:
@@ -32,6 +34,12 @@ jobs:
           pip install --break-system-packages setuptools==80.10.2 pillow==12.3.0 pyfatfs==1.1.0 yowasp-nextpnr-ecp5==0.11.1.0.post826 yowasp-yosys==0.71.0.0.post1285
           git clone -q --depth 1 -b 1.5.1 https://github.com/raspberrypi/pico-sdk $HOME/pico-sdk
           git -C $HOME/pico-sdk submodule update -q --init --depth 1 lib/tinyusb
+          sudo apt-get install -y -q iverilog
+          mkdir -p $HOME/openxc7
+          curl -sL $OPENXC7_PKG | tar xz -C $HOME/openxc7
+          echo "OPENXC7=$HOME/openxc7" >> $GITHUB_ENV
+          echo "XRAY_DB=$HOME/openxc7/share/nextpnr/external/prjxray-db" >> $GITHUB_ENV
+          echo "BITREAD=$HOME/openxc7/bin/bitread" >> $GITHUB_ENV
 
       - name: Tests
         run: make test
@@ -49,6 +57,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VER=$(sed -n 's/.*MB_VERSION_STR[[:space:]]*"\(.*\)".*/\1/p' fw/mb.h)
-          [ "v$VER" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match MB_VERSION_STR $VER"; exit 1; }
+          VER=$(sh tools/version.sh)
+          [ "v$VER" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match fw/version.h's $VER"; exit 1; }
           tools/gh-release.sh

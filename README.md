@@ -46,11 +46,12 @@ Starting Mach86 in 3 ... (Enter: start now, F8, Esc or m: menu)
 |---|---|---|---|
 | **Sergei** (Sechzig ML0, ML1, ML2) | ECP5 25F / 45F | several, in the RP2040's flash; switching writes nothing | a UF2 file for the RP2040 (hold BOOT, copy) |
 | **Mozart** (Sechzig ML0, ML1, ML2) | ECP5 25F / 45F | as Sergei | as Sergei |
+| **Sergei, Mozart** (Sechzig MX1, MX2) | Artix-7 XC7A35T | one in the module's flash, compressed; the others copied in from the card when started | one openFPGALoader command writes the module's flash (docs/mx.md) |
 | **Lakritz** | ECP5 25F | one in the system slot, the others copied in from the card when started | `dfu-util` once, from tinydfu |
 | **Konfekt** | ECP5 12F | as Lakritz | as Lakritz |
 
-On Lakritz and Konfekt, Zeitlos's 1 MB region in flash is always left
-alone, whatever is installed.
+On Lakritz, Konfekt and the MX modules, Zeitlos's 1 MB region in flash
+is always left alone, whatever is installed.
 
 If you have an unsupported board and want to use machboot, please open an issue.
 
@@ -103,7 +104,7 @@ Each release on GitHub carries the installers, every UF2, every
 bitstream, `mksys.py` and the quick start (docs/quickstart.md).
 `make release` builds and gathers them into build/release/;
 `tools/gh-release.sh` publishes them (GitHub CLI). The CI does both by
-itself when a tag `v<version>` matching fw/mb.h's `MB_VERSION_STR` is
+itself when a tag `v<version>` matching fw/version.h's version is
 pushed.
 
 ## Building
@@ -136,6 +137,7 @@ with Pillow, and g++ for the simulation. docs/building.md.
 | [docs/usb-device.md](docs/usb-device.md) | Lakritz's USB-C port: console, DFU, card reader |
 | [docs/zeitlos.md](docs/zeitlos.md) | Zeitlos under machboot |
 | [docs/boards.md](docs/boards.md) | the boards in detail |
+| [docs/mx.md](docs/mx.md) | Sergei and Mozart with an MX module (Artix-7): installing, the flash, compressed bitstreams |
 
 **How it works**
 
@@ -156,6 +158,7 @@ with Pillow, and g++ for the simulation. docs/building.md.
 | | |
 |---|---|
 | [docs/testing.md](docs/testing.md) | the tests, and trying machboot on a board |
+| [docs/mx-tests.md](docs/mx-tests.md) | the MX test bitstreams, for the bench |
 
 ## Source layout
 
@@ -164,7 +167,7 @@ rtl/              the gateware (mb_*.v machboot's own; top_*.v one per board)
   zeitlos/ cpu/ usb/ ulixxe/   reused from Zeitlos (docs/provenance.md)
 bootrom/          the boot ROM: loads the firmware from flash
 fw/               the menu's firmware (C); fw/host/ builds it for a PC
-rp2040/           the RP2040 firmware for Sergei and Mozart
+rp2040/           the RP2040 firmware for Sergei and Mozart (ML and MX modules)
 boards/           pin constraints
 tools/            mksys.py, mkuf2.py and the build tools
 sim/, tests/      simulation and tests
@@ -173,12 +176,15 @@ zeitlos-patches/  two small changes for Zeitlos under machboot (docs/zeitlos.md)
 
 ## Status
 
-machboot 0.4. On **Sergei ML2** it has run on hardware: the menu at
+machboot 0.6. On **Sergei ML2** it has run on hardware: the menu at
 power-on, the list of systems (Zeitlos, Mach86 and Kakao, installed from
 the card and started from the RP2040's flash), settings and the card
 reader. On **Lakritz** it has been installed from tinydfu with the
-installer and runs as the board's boot manager. Konfekt, Mozart and the
-ML0/ML1 modules are built and tested in simulation only.
+installer and runs as the board's boot manager. On an **MX2 in Sergei**
+it is installed in the module's flash and installs, compresses and
+starts systems from the card (the tests/mx bitstreams; an MX1 ran the
+JTAG build). Konfekt, Mozart and the ML0/ML1 modules are built and
+tested in simulation only.
 
 Known issues:
 

@@ -7,13 +7,26 @@ The result is what goes at flash 0x000000 (installed), and it is also
 what tinydfu's user alt can write at 0x040000 (install mode): the boot
 ROM looks for the firmware at both offsets.
 
-Usage: mkslot.py menu.bit fw.img out.bin
+Usage: mkslot.py menu.bit fw.img out.bin [--mx]
+
+--mx: the MX modules' layout (docs/mx.md): the bitstream (compressed
+configuration data, tools/xc7compress.py --bin) at 0, the firmware at
+0x120000, the settings at 0x12E000, the system slot from 0x130000. The
+image runs to 0x131000, so writing it also erases the settings and the
+slot's first sector: whatever was there before is never taken for
+machboot's settings or for a system.
 """
 import sys
 
 FW_OFFSET = 0x050000
 SLOT_SIZE = 0x060000
 SETTINGS = 0x05E000          # the last 8 KB: settings (kvlog, docs/settings.md)
+
+def use_mx():
+    global FW_OFFSET, SLOT_SIZE, SETTINGS
+    FW_OFFSET = 0x120000
+    SLOT_SIZE = 0x130000
+    SETTINGS = 0x12E000
 
 import struct
 
@@ -53,6 +66,9 @@ def place_fw(img, bit_len, f):
 
 def main():
     bit, fw, out = sys.argv[1:4]
+    mx = '--mx' in sys.argv[4:]
+    if mx:
+        use_mx()
     b = open(bit, 'rb').read()
     f = open(fw, 'rb').read()
     if len(b) > FW_OFFSET:
@@ -60,6 +76,9 @@ def main():
     img = bytearray(b'\xff' * len(b))
     img[0:len(b)] = b
     src = place_fw(img, len(b), f)
+    if mx:
+        # the settings and the slot's first sector: erased by the write
+        img.extend(b'\xff' * (SLOT_SIZE + 0x1000 - len(img)))
     open(out, 'wb').write(img)
     print('%s: bitstream %d bytes (%.0f%% of %d KB), firmware %d bytes at 0x%06x, image %d bytes' % (
         out, len(b), 100.0 * len(b) / FW_OFFSET, FW_OFFSET // 1024, len(f) - 32, src, len(img)))

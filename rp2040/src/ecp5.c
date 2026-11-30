@@ -123,6 +123,13 @@ uint32_t ecp5_idcode(void)
 	return ecp5_last_idcode;
 }
 
+uint32_t jtag_idcode(void)
+{
+	tap_reset();
+	ecp5_last_idcode = dr32(0, 32);
+	return ecp5_last_idcode;
+}
+
 uint32_t ecp5_status(void)
 {
 	ir(LSC_READ_STATUS);

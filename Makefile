@@ -4,6 +4,9 @@
 #   make sram             a JTAG test build: load into SRAM, nothing needed in flash
 #   make sechzig          the SRAM builds for Sergei and Mozart, ML0/ML1/ML2 (docs/sechzig.md)
 #   make BOARD=sergei_ml2 sram   ... one of them
+#   make BOARD=sergei_mx  the MX modules' image for the module's flash (docs/mx.md);
+#                         ... sram: their JTAG test build
+#   make mx               both MX images (sergei_mx, mozart_mx)
 #   make BOARD=konfekt    Konfekt: everything Lakritz has (all, sram, installer)
 #   make installer        the install-mode image for dfu-util on a board with tinydfu
 #   make measure          also build the same menu for a 45F, and report sizes
@@ -35,8 +38,9 @@ CFLAGS  = $(ARCH) -Os -flto -g -Wall -Wextra -Wno-unused-parameter -ffreestandin
 LDFLAGS = $(ARCH) -Os -flto -nostdlib -nostartfiles -Wl,--gc-sections -lgcc -Wl,--no-warn-rwx-segments
 
 B = build
-MB_VERSION = $(shell sed -n "s/.*MB_VERSION_STR\t*\"\(.*\)\"/\1/p" fw/mb.h)
-MB_VERSION_HEX = $(shell sed -n "s/^\#define MB_VERSION\t*\(0x[0-9a-fA-F]*\).*/\1/p" fw/mb.h)
+# the version: fw/version.h, the one place it is set
+MB_VERSION = $(shell sh tools/version.sh)
+MB_VERSION_HEX = $(shell sh tools/version.sh --hex)
 FW_RAM = $(B)/fw-ram.hex
 
 # -- board --------------------------------------------------------------------
@@ -78,8 +82,35 @@ ifneq ($(filter $(BOARD),$(SECHZIG)),)
             $(if $(filter 0,$(MODULE)),,-DMB_DIE_45F) $(if $(filter 2,$(MODULE)),-DMB_DDR3_PARK)
 endif
 
+# A Sechzig MX module (Artix-7 XC7A35T, MX1 or MX2: the same balls for
+# everything here) in a Sergei or Mozart carrier (rtl/top_sechzig_mx.v). openXC7
+# 1.x, as Zeitlos builds its MX boards. `all` builds the image for the
+# module's flash, `sram` the JTAG test build (docs/mx.md).
+SECHZIG_MX = sergei_mx mozart_mx
+FAMILY ?= ecp5
+PLL_RTL = rtl/mb_pll.v
+ifneq ($(filter $(BOARD),$(SECHZIG_MX)),)
+  FAMILY  = xc7
+  CARRIER = $(word 1,$(subst _, ,$(BOARD)))
+  PART    = xc7a35tftg256-1
+  XDC     = boards/sechzig_mx.xdc
+  TOP     = top_sechzig_mx
+  FW_RAM  = $(B)/fw-sechzig-ram.hex
+  USBD_RTL =
+  XLINK_RTL = rtl/mb_xlink.v
+  PLL_RTL = rtl/mb_pll_xc7.v rtl/mb_iprog_xc7.v
+  DEFINES = -DXC7 -DMB_USB_HOST -DMB_XLINK -DMB_CARRIER=$(if $(filter sergei,$(CARRIER)),2,3)
+endif
+
+OPENXC7 ?= /opt/openxc7
+XC7_CHIPDB ?= $(firstword $(wildcard $(OPENXC7)/share/nextpnr/himbaechel/xilinx/chipdb-xc7a50t.bin $(OPENXC7)/chipdb/chipdb-xc7a50t.bin))
+XRAY_DB ?= $(OPENXC7)/share/nextpnr/external/prjxray-db
+NEXTPNR_XILINX ?= $(OPENXC7)/bin/nextpnr-xilinx
+FASM2FRAMES ?= $(OPENXC7)/bin/fasm2frames
+XC7FRAMES2BIT ?= $(OPENXC7)/bin/xc7frames2bit
+
 RTL = rtl/$(TOP).v rtl/mb_soc.v rtl/mb_ram.v rtl/mb_text.v rtl/mb_tmds.v rtl/mb_dvi.v \
-      rtl/mb_sysctl.v rtl/mb_pll.v \
+      rtl/mb_sysctl.v $(PLL_RTL) \
       rtl/zeitlos/spiflash.v rtl/zeitlos/uart.v rtl/zeitlos/spim.v \
       rtl/cpu/zeitlos32/zeitlos32.v rtl/cpu/zeitlos32/zeitlos32_decode.v \
       rtl/cpu/zeitlos32/zeitlos32_alu.v rtl/cpu/zeitlos32/zeitlos32_lsu.v \
@@ -93,7 +124,7 @@ FW_SRC = fw/start.S fw/main.c fw/ui.c fw/screen.c fw/console.c fw/flash.c fw/dia
          fw/usb.c fw/kvlog.c fw/settings.c fw/sd.c fw/fat.c fw/card.c fw/install.c fw/selfinst.c fw/usbd.c \
          $(FW_PAGES)
 
-.PHONY: all sram sechzig installer xlink-test uf2 measure sim host test flash clean sv sv-test release
+.PHONY: all sram sechzig mx mx-test installer xlink-test uf2 measure sim host test flash clean sv sv-test release
 all: $(B)/machboot-$(BOARD).bin
 
 $(B):
@@ -176,8 +207,44 @@ $(B)/fw.bin: $(B)/fw.elf
 $(B)/fw.img: $(B)/fw.bin tools/mkfw.py
 	$(PYTHON) tools/mkfw.py $< $@ --version $(MB_VERSION_HEX) --ovl $(foreach o,$(OVL_NAMES),$(B)/fw-ovl-$(o).bin)
 
+# The MX modules installed (docs/mx.md): Lakritz's firmware -- the list of
+# systems with one slot, the pages as overlays -- with the card reader and
+# the link through the RP2040 (fw/xlink.c, as Sergei/Mozart ML), no self
+# update (selfinst_none.c), and the slot written compressed (fw/xc7c.c).
+# The overlays are compiled again with -DXC7 (the layout differs).
+FW_MX_DEFS = $(FW_SLOT_DEFS) -DXC7
+FW_MX_RESIDENT = $(filter-out fw/usbd.c fw/selfinst.c,$(FW_RESIDENT)) fw/xlink.c fw/selfinst_none.c fw/xc7c.c
+OVL_MX_OBJ = $(foreach o,$(OVL_NAMES),$(foreach f,$(OVL_FILES_$(o)),$(B)/mx_ovl_$(o)_$(notdir $(f:.c=.o))))
+
+define ovl_mx_rule
+$(B)/mx_ovl_$(1)_$(notdir $(2:.c=.o)): $(2) fw/*.h | $(B)
+	$$(CC) $$(OVL_CFLAGS) -DXC7 -c $(2) -o $$@
+endef
+$(foreach o,$(OVL_NAMES),$(foreach f,$(OVL_FILES_$(o)),$(eval $(call ovl_mx_rule,$(o),$(f)))))
+
+$(B)/fw-mx.elf: $(FW_MX_RESIDENT) $(OVL_MX_OBJ) fw/*.h fw/link_ovl.ld | $(B)
+	$(CC) $(CFLAGS) $(FW_MX_DEFS) -T fw/link_ovl.ld -o $@ $(FW_MX_RESIDENT) $(OVL_MX_OBJ) $(LDFLAGS)
+	@$(SIZE) $@
+	$(PYTHON) tools/check_ovl.py $@ $(OBJDUMP)
+
+$(B)/fw-mx.bin: $(B)/fw-mx.elf
+	$(OBJCOPY) -O binary $(foreach o,$(OVL_NAMES),-R .ovl_$(o)) $< $@
+	for o in $(OVL_NAMES); do $(OBJCOPY) -O binary -j .ovl_$$o $< $(B)/fw-mx-ovl-$$o.bin; done
+
+$(B)/fw-mx.img: $(B)/fw-mx.bin tools/mkfw.py
+	$(PYTHON) tools/mkfw.py $< $@ --version $(MB_VERSION_HEX) --ovl $(foreach o,$(OVL_NAMES),$(B)/fw-mx-ovl-$(o).bin)
+
+$(B)/bootrom-mx.elf: bootrom/start.S bootrom/boot.c bootrom/link.ld | $(B)
+	$(CC) $(CFLAGS) -DXC7 -T bootrom/link.ld -o $@ bootrom/start.S bootrom/boot.c $(LDFLAGS)
+	@$(SIZE) $@
+
+$(B)/bootrom-mx.hex: $(B)/bootrom-mx.elf tools/bin2hex.py
+	$(OBJCOPY) -O binary $< $(B)/bootrom-mx.bin
+	$(PYTHON) tools/bin2hex.py $(B)/bootrom-mx.bin $@ 256
+
 # -- gateware ---------------------------------------------------------------------
 
+ifneq ($(FAMILY),xc7)
 $(B)/$(BOARD).json: $(RTL) $(B)/bootrom.hex $(B)/font.hex
 	$(YOSYS) -q -l $(B)/$(BOARD)-synth.log $(DEFINES) -p \
 		"read_verilog $(DEFINES) $(RTL); synth_ecp5 -abc9 -top $(TOP) -json $@"
@@ -192,6 +259,7 @@ $(B)/$(BOARD).bit: $(B)/$(BOARD).config tools/strip_bram_init.py
 
 $(B)/machboot-$(BOARD).bin: $(B)/$(BOARD).bit $(B)/fw.img tools/mkslot.py
 	$(PYTHON) tools/mkslot.py $< $(B)/fw.img $@
+endif
 
 # -- the JTAG test build: firmware in RAM, nothing needed in flash ---------------------
 
@@ -206,6 +274,65 @@ $(B)/fw-ram.hex: $(B)/fw-jtag.bin tools/bin2hex.py
 	head -c 1024 /dev/zero > $(B)/zero1k.bin
 	$(PYTHON) tools/bin2hex.py $(B)/zero1k.bin $@ 22528 --at 0x400 $<
 
+ifeq ($(FAMILY),xc7)
+# Artix-7 (the MX modules): Zeitlos's flow -- yosys synth_xilinx without
+# DSPs or LUT RAM (openXC7's LUT RAM support is incomplete), nextpnr-xilinx,
+# fasm2frames, xc7frames2bit -- then the same bitstream compressed
+# (tools/xc7compress.py, checked frame by frame with bitread).
+$(B)/$(BOARD)-sram.json: $(RTL) $(B)/bootrom-sram.hex $(FW_RAM) $(B)/font.hex
+	$(YOSYS) -q -l $(B)/$(BOARD)-sram-synth.log -p \
+		"read_verilog $(DEFINES) -DMB_SRAM_TEST $(RTL); \
+		 synth_xilinx -family xc7 -abc9 -nodsp -nolutram -flatten -top $(TOP); \
+		 delete t:\$$print t:\$$scopeinfo; write_json $@"
+
+# nextpnr-xilinx routes the ICAPE2 but writes no feature that switches its
+# site on: without ICAP.IN_USE (prjxray-db segbits_cfg_center_mid) it
+# ignores IPROG. X32 sets neither ICAP_WIDTH bit. (Found on the bench with
+# tests/mx; bit2fasm reads it back from the bitstream.)
+define icap_in_use
+	t=$$(grep -o '^CFG_CENTER_MID_X[0-9]*Y[0-9]*\.CFG_CENTER_ICAP' $(1) | head -1 | cut -d. -f1); \
+		test -n "$$t" && echo "$$t.ICAP.IN_USE" >> $(1)
+	@! grep -q 'CFG_CENTER_ICAP0_' $(1) || { echo "$(1): ICAPE2 at the bottom ICAP, which is not active: the XDC's LOC did not apply"; exit 1; }
+endef
+
+$(B)/$(BOARD)-sram.fasm: $(B)/$(BOARD)-sram.json $(XDC)
+	$(NEXTPNR_XILINX) --device $(PART) --chipdb $(XC7_CHIPDB) --json $< \
+		-o xdc=$(XDC) -o fasm=$@ -l $(B)/$(BOARD)-sram-pnr.log --ignore-loops
+	$(call icap_in_use,$@)
+
+$(B)/machboot-$(BOARD)-sram-full.bit: $(B)/$(BOARD)-sram.fasm
+	$(FASM2FRAMES) --part $(PART) --db-root $(XRAY_DB)/artix7 $< > $(B)/$(BOARD)-sram.frames
+	$(XC7FRAMES2BIT) --part_file $(XRAY_DB)/artix7/$(PART)/part.yaml --part_name $(PART) \
+		--frm_file $(B)/$(BOARD)-sram.frames --output_file $@
+
+$(B)/machboot-$(BOARD)-sram.bit: $(B)/machboot-$(BOARD)-sram-full.bit tools/xc7compress.py
+	$(PYTHON) tools/xc7compress.py $< $@ --check
+
+# installed (docs/mx.md): the boot ROM copies the firmware from 0x120000
+$(B)/$(BOARD).json: $(RTL) $(B)/bootrom-mx.hex $(B)/font.hex
+	$(YOSYS) -q -l $(B)/$(BOARD)-synth.log -p \
+		"read_verilog $(DEFINES) $(RTL); \
+		 synth_xilinx -family xc7 -abc9 -nodsp -nolutram -flatten -top $(TOP); \
+		 delete t:\$$print t:\$$scopeinfo; write_json $@"
+
+$(B)/$(BOARD).fasm: $(B)/$(BOARD).json $(XDC)
+	$(NEXTPNR_XILINX) --device $(PART) --chipdb $(XC7_CHIPDB) --json $< \
+		-o xdc=$(XDC) -o fasm=$@ -l $(B)/$(BOARD)-pnr.log --ignore-loops
+	$(call icap_in_use,$@)
+
+$(B)/$(BOARD)-full.bit: $(B)/$(BOARD).fasm
+	$(FASM2FRAMES) --part $(PART) --db-root $(XRAY_DB)/artix7 $< > $(B)/$(BOARD).frames
+	$(XC7FRAMES2BIT) --part_file $(XRAY_DB)/artix7/$(PART)/part.yaml --part_name $(PART) \
+		--frm_file $(B)/$(BOARD).frames --output_file $@
+
+# the bitstream compressed, as the configuration data alone (for flash)
+$(B)/$(BOARD).bit: $(B)/$(BOARD)-full.bit tools/xc7compress.py
+	$(PYTHON) tools/xc7compress.py $< $@ --bin $(B)/$(BOARD)-cfg.bin --check
+
+# the whole image for the module's flash from 0: openFPGALoader -f
+$(B)/machboot-$(BOARD).bin: $(B)/$(BOARD).bit $(B)/fw-mx.img tools/mkslot.py
+	$(PYTHON) tools/mkslot.py $(B)/$(BOARD)-cfg.bin $(B)/fw-mx.img $@ --mx
+else
 $(B)/$(BOARD)-sram.json: $(RTL) $(B)/bootrom-sram.hex $(FW_RAM) $(B)/font.hex
 	$(YOSYS) -q -l $(B)/$(BOARD)-sram-synth.log $(DEFINES) -DMB_SRAM_TEST -p \
 		"read_verilog $(DEFINES) -DMB_SRAM_TEST $(RTL); synth_ecp5 -abc9 -top $(TOP) -json $@"
@@ -216,11 +343,15 @@ $(B)/$(BOARD)-sram.config: $(B)/$(BOARD)-sram.json $(LPF)
 
 $(B)/machboot-$(BOARD)-sram.bit: $(B)/$(BOARD)-sram.config
 	$(ECPPACK) --compress --bootaddr $(SLOT) $< --bit $@
+endif
 
 sram: $(B)/machboot-$(BOARD)-sram.bit
 
 sechzig:
 	for b in $(SECHZIG); do $(MAKE) BOARD=$$b sram || exit 1; done
+
+mx:
+	for b in $(SECHZIG_MX); do $(MAKE) BOARD=$$b all sram || exit 1; done
 
 # -- the installer: written by tinydfu at 0x040000, installs machboot at 0 ------------
 # Its gateware has the flash fence turned around (rtl/mb_soc.v, INSTALLER) and is
@@ -313,7 +444,12 @@ sv-test:
 		rp2040/src/xlink.c rp2040/src/msc.c rp2040/src/znet.c rp2040/src/cache.c -o $(B)/test_znet
 	$(B)/test_znet
 
-test: host sv-test xlink-test sim
+# the MX test bitstreams' firmware and machboot's IPROG on a model of
+# ICAPE2, in iverilog (tests/mx; the bitstreams themselves need openXC7)
+mx-test:
+	$(MAKE) -C tests/mx sim
+
+test: host sv-test xlink-test sim mx-test
 
 flash: $(B)/machboot-$(BOARD).bin
 	openFPGALoader -c dirtyJtag -f -o 0 $<
@@ -330,5 +466,6 @@ release:
 	$(MAKE) BOARD=lakritz all installer sram
 	$(MAKE) BOARD=konfekt all installer sram
 	$(MAKE) sechzig
+	$(MAKE) mx
 	$(MAKE) sv uf2
 	$(PYTHON) tools/mkrelease.py $(B)

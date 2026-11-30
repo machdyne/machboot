@@ -203,8 +203,8 @@ int systems_countdown(char *msg, int cap, int left)
 	return 1;
 }
 
-#ifdef MB_SLOT
-/* no RP2040 here: nothing to note */
+#if defined(MB_SLOT) && !defined(XC7)
+/* no RP2040 here: nothing to note (the MX modules have fw/xlink.c's) */
 const char *rc_note(void) { return 0; }
 void rc_note_clear(void) {}
 #endif

@@ -33,13 +33,26 @@ static char run_name[24];
 static char note[100];
 #define RUN_BLANK_MS	500	/* the FPGA blank before a system from the cache goes in */
 
+/* The module's FPGA, by its IDCODE (jtag_idcode), read once before the
+   first load. An MX module's Artix-7 (docs/mx.md) boots machboot from
+   its own flash and starts systems by multiboot: nothing is loaded over
+   JTAG, and the link is watched instead -- at power-on, after each reset,
+   after machboot's Start, and whenever the link is lost (a system that
+   restarts machboot by IPROG gives no reset edge). */
+static int family;		/* 0 not read yet, 1 ECP5 (or anything else), 2 MX */
+static uint32_t family_id;
+static int link_was_up;
+static uint32_t mx_watch_at;	/* START seen: watch for the system from then */
+static uint32_t family_at;	/* the next try, while no module answers */
+#define T_MX_START_MS	300
+
 /* A started system is watched for on XA-XD (msc_link_watch: Zeitlos's
    network and card) on every module, ML0, ML1 and ML2: Zeitlos has the
    link on all of them. (Zeitlos images from before that had their ML0/ML1
    console on XC/XD, and see the watch's 40 probes as noise on its input.) */
 static int module_watched(void)
 {
-	return menu_ok;
+	return menu_ok || family == 2;
 }
 
 static uint32_t crc32(const uint8_t *p, uint32_t n)
@@ -73,6 +86,10 @@ static void say(const char *fmt, ...)
 void sv_init(const sv_io_t *dev, int power_on)
 {
 	io = dev;
+	family = 0;
+	family_at = 0;
+	link_was_up = 0;
+	mx_watch_at = 0;
 	menu_ok = 0;
 	want_load = 0;
 	pass = 0;
@@ -112,8 +129,39 @@ void sv_request(void)
 
 void sv_start(void)
 {
+	if (family == 2) {
+		/* machboot sends IPROG next: no reset edge follows. Watch for the
+		   system (Zeitlos) once machboot has had time to go. */
+		mx_watch_at = io->ms() + T_MX_START_MS;
+		if (!mx_watch_at)
+			mx_watch_at = 1;
+		return;
+	}
 	pass = 1;
 	pass_until = io->ms() + T_PASS_MS;
+}
+
+int sv_family(void) { return family; }
+
+static void check_family(void)
+{
+	if (family_at && (int32_t)(io->ms() - family_at) < 0)
+		return;
+	family_id = jtag_idcode();
+	if (family_id == 0 || family_id == 0xFFFFFFFFu) {
+		family_at = io->ms() + 300;	/* no module answering yet: again soon */
+		if (!family_at)
+			family_at = 1;
+		return;
+	}
+	if (IDCODE_XILINX(family_id)) {
+		family = 2;
+		want_load = 0;
+		say("module: MX (IDCODE %08x): machboot is in the module's flash, nothing to load", (unsigned)family_id);
+		msc_link_watch();	/* machboot answers once it is up */
+	} else {
+		family = 1;
+	}
 }
 
 static int yield(void)
@@ -234,6 +282,30 @@ void sv_tick(void)
 	if (pass && (int32_t)(io->ms() - pass_until) >= 0)
 		pass = 0;			/* the START was not followed by a reset */
 
+	if (!family && !pc && !(io->reset_low && io->reset_low()))
+		check_family();
+
+	if (family == 2) {
+		/* the MX: the link only; its FPGA loads itself */
+		int up = msc_link_is_up();
+		if (io->reset_edge && io->reset_edge()) {
+			msc_link_drop();
+			say("reset: the MX loads machboot from its flash");
+			msc_link_watch();
+		} else if (mx_watch_at && (int32_t)(io->ms() - mx_watch_at) >= 0) {
+			mx_watch_at = 0;
+			msc_link_drop();	/* machboot is gone (IPROG) */
+			say("start: machboot started the system");
+			msc_link_watch();	/* Zeitlos may answer, once it is up (src/znet.c) */
+		} else if (link_was_up && !up) {
+			say("link: lost (a restart by IPROG?): watching");
+			msc_link_watch();
+		}
+		link_was_up = msc_link_is_up();
+		run_bit = 0;
+		return;
+	}
+
 	if (io->reset_edge && io->reset_edge()) {
 		msc_link_drop();		/* machboot, if it was there, is gone */
 		if (pass) {
@@ -258,7 +330,7 @@ void sv_tick(void)
 		say("run: a PC is using JTAG; not started");
 	}
 
-	if (want_load && !pc && !(io->reset_low && io->reset_low()) &&
+	if (want_load && family && !pc && !(io->reset_low && io->reset_low()) &&
 	    (!retries || (int32_t)(io->ms() - retry_at) >= 0))
 		load();
 }

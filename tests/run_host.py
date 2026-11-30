@@ -93,6 +93,9 @@ def cards():
              'k45': bitfile(0x41112043, 700000, 5)}
     for k, v in files.items():
         open('%s/%s.bit' % (T, k), 'wb').write(v)
+    # Artix-7 bitstreams for the MX modules, shaped as openXC7's
+    for i in (1, 2):
+        subprocess.run([sys.executable, 'tests/mkxc7bit.py', '%s/zx%d.bit' % (T, i), str(i)], check=True)
     def mk(name, kind, *args):
         path = '%s/%s.img' % (T, name)
         subprocess.run([sys.executable, 'tests/mkcard.py', path, kind] + list(args), check=True,
@@ -114,6 +117,12 @@ def cards():
         'c12': mk('c12', 'fat12-flat', 'SYS/GATEWARE/MACH86/SYSTEM.CFG=@name=Mach86;version=0.1',
                   'SYS/GATEWARE/MACH86/LAKRITZ.BIT=%s/s45.bit' % T),
         'cnone': mk('cnone', 'empty-mbr'),
+        'cmx': mk('cmx', 'fat32-mbr', 'SYS/GATEWARE/ZEITLOS/SERGEIX.BIT=%s/zx1.bit' % T,
+                  'SYS/GATEWARE/ZEITLOS/SYSTEM.CFG=@name=Zeitlos;version=0.0.8',
+                  'SYS/GATEWARE/MACH86/SERGEIX.BIT=%s/s45.bit' % T,
+                  'SYS/GATEWARE/MACH86/SYSTEM.CFG=@name=Mach86;version=0.1'),
+        'cmx2': mk('cmx2', 'fat32-mbr', 'SYS/GATEWARE/ZEITLOS/SERGEIX.BIT=%s/zx2.bit' % T,
+                   'SYS/GATEWARE/ZEITLOS/SYSTEM.CFG=@name=Zeitlos;version=0.0.9'),
     }
 
 # ---- install mode ----
@@ -544,6 +553,107 @@ def slot_cases(c):
                'Zeitlos 0.0.9 is installed.'], card=c['c009'], exe=X)
     return ok
 
+# ---- the MX modules (Artix-7), installed: docs/mx.md ----
+
+def mx_flash(slot=b'', region=True):
+    """an MX module's 4 MB flash as tools/mkslot.py --mx lays it out: a
+    stand-in for machboot's bitstream, the firmware at 0x120000, the
+    settings and the slot's first sector erased; then the slot's contents
+    and the Zeitlos region"""
+    fake = '%s/mx-menu.bin' % T
+    open(fake, 'wb').write(b'\xff' * 64 + b'\xaa\x99\x55\x66' + b'\x00' * 1000)
+    out = '%s/mx-image.bin' % T
+    subprocess.run([sys.executable, 'tools/mkslot.py', fake, 'build/fw-mx.img', out, '--mx'], check=True,
+                   capture_output=True)
+    img = open(out, 'rb').read()
+    f = bytearray(b'\xff' * (4 << 20))
+    f[0:len(img)] = img
+    f[0x130000:0x130000 + len(slot)] = slot
+    if region:
+        f[0x300000:0x300004] = b'\x13\x00\x00\x00'
+    return bytes(f)
+
+def mx_cases(c):
+    ok = True
+    X = 'mbhost-mx'
+    # the compressor: the firmware's (fw/xc7c.c) and the tool's agree byte for byte
+    comp = {}
+    for i in (1, 2):
+        bit = '%s/zx%d.bit' % (T, i)
+        r = subprocess.run([os.path.join(B, 'test_xc7c'), bit, '%s/zx%d.c.bin' % (T, i), '997'],
+                           capture_output=True, text=True)
+        ok &= check(r.returncode == 0, 'xc7c: %s' % r.stdout.strip())
+        subprocess.run([sys.executable, 'tools/xc7compress.py', bit, '%s/zx%d.py.bit' % (T, i),
+                        '--bin', '%s/zx%d.py.bin' % (T, i)], check=True, capture_output=True)
+        comp[i] = open('%s/zx%d.py.bin' % (T, i), 'rb').read()
+        ok &= check(open('%s/zx%d.c.bin' % (T, i), 'rb').read() == comp[i],
+                    'xc7c: zx%d compressed as tools/xc7compress.py does it' % i)
+    # an already compressed bitstream is copied unchanged
+    r = subprocess.run([os.path.join(B, 'test_xc7c'), '%s/zx1.py.bit' % T, '%s/zx1.again.bin' % T],
+                       capture_output=True, text=True)
+    ok &= check(r.returncode == 0 and 'copied' in r.stdout and
+                open('%s/zx1.again.bin' % T, 'rb').read() == comp[1], 'xc7c: a compressed bitstream is copied as it is')
+
+    # a real image, if built (make BOARD=sergei_mx): what the boot ROM
+    # (bootrom/boot.c, XC7) and fw/ovl.c will find in it
+    for b in ('sergei_mx', 'mozart_mx'):
+        p = 'build/machboot-%s.bin' % b
+        if not os.path.exists(p):
+            continue
+        import zlib
+        img = open(p, 'rb').read()
+        cfg = open('build/%s-cfg.bin' % b, 'rb').read()
+        magic, hw, plen, load, entry, crc, ver, at = struct.unpack_from('<4sIIIIIIi', img, 0x120000)
+        src = 0x120000 + (at if at else 32)
+        ovl = 0x120000 + 32 if at else src + ((plen + 3) & ~3)
+        ok &= check(magic == b'MBFW' and img[:len(cfg)] == cfg and src >= len(cfg) and
+                    zlib.crc32(img[src:src + plen]) == crc and img[ovl:ovl + 4] == b'MBOV' and
+                    len(img) == 0x131000 and img[0x12E000:] == b'\xff' * 0x3000,
+                    '%s: the image: bitstream at 0, firmware found at 0x120000 (payload at 0x%06x, CRC right), '
+                    'pages, the settings and the slot\'s first sector erased' % (p, src))
+
+    fi = mx_flash()
+    M = 'mx xl:on '
+    ok &= run('mx_menu', fi, M + 'wait:300 f8 wait:50 snap:mx_start left \'b right f1 wait:50 snap:mx_board',
+              ['Sergei MX', 'Boots       0x130000 (multiboot)', 'Firmware    found at 0x120000'], card=c['cmx'], exe=X)
+    # nothing installed yet: Enter on Start goes to Install
+    ok &= run('mx_empty', fi, M + 'wait:300 f8 wait:50 snap:mx_empty enter wait:50 snap:mx_empty_enter',
+              ['No system yet.', 'Enter opens Install', 'Install a system', 'Zeitlos 0.0.8'], card=c['cmx'], exe=X)
+    # the first system into the empty slot: Install copies it at once, compressed
+    ok &= run('mx_install', fi, M + 'wait:300 f8 f2 wait:100 snap:mx_install_hint enter wait:30000 snap:mx_installed',
+              ['Zeitlos 0.0.8 is installed.', 'install: Zeitlos, 2190717 bytes, compressed to %d bytes' % len(comp[1])],
+              card=c['cmx'], exe=X)
+    # an ECP5 bitstream under the MX's file name: refused, nothing written
+    ok &= run('mx_wrong', fi, M + 'wait:300 f8 f2 wait:100 down wait:50 enter wait:3000 snap:mx_wrong',
+              ['built for another FPGA'], ['sectors differ'], card=c['cmx'], exe=X)
+    wrong = flash_out('mx_wrong')
+    ok &= check(wrong is None or wrong[0x130000:0x300000] == fi[0x130000:0x300000], 'mx: the wrong FPGA\'s bitstream: the slot not written')
+    out = flash_out('mx_install')
+    ok &= check(out is not None and out[0x130000:0x130000 + len(comp[1])] == comp[1],
+                'mx: Zeitlos in the slot, compressed, byte for byte as tools/xc7compress.py --bin')
+    ok &= check(out is not None and out[:0x12E000] == fi[:0x12E000] and out[0x300000:] == fi[0x300000:],
+                'mx: machboot, its firmware and the Zeitlos region untouched')
+    if out:
+        # Start: IPROG with WBSTAR = the slot
+        ok &= run('mx_start', out, M + 'wait:300 enter wait:100',
+                  ['Starting Zeitlos ...', '[RECONFIG: the FPGA would load 0x130000]'], card=c['cmx'], exe=X)
+        # the same again: compared, nothing written
+        ok &= run('mx_same', out, M + 'wait:300 f8 f2 wait:100 enter wait:30000 snap:mx_same',
+                  [], ['install: 1 of', 'sectors differ'], card=c['cmx'], exe=X)
+        same = flash_out('mx_same')
+        ok &= check(same is None or same[0x130000:0x300000] == out[0x130000:0x300000], 'mx: the same system again: the slot not written')
+        # Esc while it checks: nothing written
+        ok &= run('mx_cancel', out, M + 'wait:300 f8 f2 wait:100 enter esc wait:30000 snap:mx_cancel',
+                  ['ancel'], ['sectors differ'], card=c['cmx2'], exe=X)
+        can = flash_out('mx_cancel')
+        ok &= check(can is None or can[0x130000:0x300000] == out[0x130000:0x300000], 'mx: cancelled while checking: the slot as it was')
+        # another version: only the sectors that differ
+        ok &= run('mx_update', out, M + 'wait:300 f8 f2 wait:100 enter wait:30000',
+                  ['Zeitlos 0.0.9 is installed.', 'sectors differ'], card=c['cmx2'], exe=X)
+        upd = flash_out('mx_update')
+        ok &= check(upd is not None and upd[0x130000:0x130000 + len(comp[2])] == comp[2], 'mx: Zeitlos 0.0.9 in the slot, compressed')
+    return ok
+
 def main():
     os.makedirs(B, exist_ok=True)
     ok = True
@@ -654,6 +764,7 @@ def main():
     ok &= xlink_cases(c)
     ok &= systems_cases(c)
     ok &= slot_cases(c)
+    ok &= mx_cases(c)
 
     if os.path.exists('build/lakritz.bit'):
         real = open('build/lakritz.bit', 'rb').read()

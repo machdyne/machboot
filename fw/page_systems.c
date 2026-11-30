@@ -17,7 +17,7 @@ void page_systems(void)
 		{ G_UP G_DOWN, "Choose" }, { "Enter", "Start" }, { "F3 F4", "Move" }, { "Del", "Remove" }, { G_LEFT, "Menu" },
 	};
 	static const keyhint_t kq[] = { { "Y", "Remove" }, { "N", "Keep" } };
-	static const keyhint_t k2[] = { { G_LEFT, "Menu" }, { "F2", "Install" } };
+	static const keyhint_t k2[] = { { "Enter", "Install" }, { G_LEFT, "Menu" } };
 	char buf[96];
 	const char *note = rc_note();
 
@@ -31,7 +31,7 @@ void page_systems(void)
 	if (!sys_n) {
 		text_at(y++, "No system yet.", C_WHITE);
 		y++;
-		text_at(y++, card.n ? "Install one from the SD card: choose Install." :
+		text_at(y++, card.n ? "Enter opens Install: the systems on the SD card." :
 		                      "Put one on the SD card under \\SYS\\GATEWARE.", C_GREY);
 		draw_keys(k2, 2);
 		return;

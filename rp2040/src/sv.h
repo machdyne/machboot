@@ -58,6 +58,7 @@ void sv_run(const uint8_t *bit, uint32_t len, uint32_t idcode, const char *name)
 int sv_note(char *buf, int cap);
 void sv_refuse(const char *name, const char *why);	/* not started: the menu, and machboot told why */	/* the note for machboot, once (0: none) */
 
+int sv_family(void);			/* 0 not known yet, 1 ECP5, 2 an MX module (Artix-7) */
 int sv_menu_ok(void);			/* a menu is stored, whole */
 const menu_hdr_t *sv_menu(void);
 int sv_loads(void);			/* menus loaded since sv_init */

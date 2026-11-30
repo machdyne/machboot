@@ -88,9 +88,23 @@ module mb_dvi (
 
 	// D0 goes out on the rising edge, D1 on the falling edge: bit 0
 	// first, then bit 1.
+`ifdef XC7
+	// 7-series: ODDR, both bits taken on the rising edge, D1 out first
+	// (as ODDRX1F's D0), as Zeitlos's rtl/gpu/gpu_video.v drives its DVI.
+	// The board top puts each through an OBUFDS (TMDS_33).
+	ODDR #(.DDR_CLK_EDGE("SAME_EDGE"), .INIT(1'b0), .SRTYPE("SYNC"))
+		oddr_b (.Q(out_d0), .C(sclk), .CE(1'b1), .D1(sh_b[0]), .D2(sh_b[1]), .R(1'b0), .S(1'b0));
+	ODDR #(.DDR_CLK_EDGE("SAME_EDGE"), .INIT(1'b0), .SRTYPE("SYNC"))
+		oddr_g (.Q(out_d1), .C(sclk), .CE(1'b1), .D1(sh_g[0]), .D2(sh_g[1]), .R(1'b0), .S(1'b0));
+	ODDR #(.DDR_CLK_EDGE("SAME_EDGE"), .INIT(1'b0), .SRTYPE("SYNC"))
+		oddr_r (.Q(out_d2), .C(sclk), .CE(1'b1), .D1(sh_r[0]), .D2(sh_r[1]), .R(1'b0), .S(1'b0));
+	ODDR #(.DDR_CLK_EDGE("SAME_EDGE"), .INIT(1'b0), .SRTYPE("SYNC"))
+		oddr_c (.Q(out_ck), .C(sclk), .CE(1'b1), .D1(sh_c[0]), .D2(sh_c[1]), .R(1'b0), .S(1'b0));
+`else
 	ODDRX1F oddr_b (.SCLK(sclk), .RST(1'b0), .D0(sh_b[0]), .D1(sh_b[1]), .Q(out_d0));
 	ODDRX1F oddr_g (.SCLK(sclk), .RST(1'b0), .D0(sh_g[0]), .D1(sh_g[1]), .Q(out_d1));
 	ODDRX1F oddr_r (.SCLK(sclk), .RST(1'b0), .D0(sh_r[0]), .D1(sh_r[1]), .Q(out_d2));
 	ODDRX1F oddr_c (.SCLK(sclk), .RST(1'b0), .D0(sh_c[0]), .D1(sh_c[1]), .Q(out_ck));
+`endif
 
 endmodule

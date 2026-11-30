@@ -11,7 +11,8 @@ repository's `docs/`.
 |---|---|
 | `machboot-sergei_ml0.uf2`, `_ml1`, `_ml2` | Sergei with a Sechzig ML0, ML1 or ML2: the RP2040 firmware with the menu |
 | `machboot-mozart_ml0.uf2`, `_ml1`, `_ml2` | the same for Mozart |
-| `machboot-sv.uf2` | Sergei or Mozart: the RP2040 firmware alone (JTAG, serial, card reader), no menu |
+| `machboot-sv.uf2` | Sergei or Mozart: the RP2040 firmware alone (JTAG, serial, card reader), no menu; with an MX module, the one to use |
+| `machboot-sergei_mx.bin`, `machboot-mozart_mx.bin` | Sergei or Mozart with an MX1 or MX2 (Artix-7): the image for the module's flash |
 | `machboot-<board>-sram.bit` | any board: try machboot over JTAG, writing nothing |
 | `machboot-lakritz-install.bin`, `machboot-konfekt-install.bin` | Lakritz, Konfekt: installs machboot from tinydfu with `dfu-util` |
 | `machboot-lakritz.bin`, `machboot-konfekt.bin` | Lakritz, Konfekt: the boot-slot image, for writing at 0 over JTAG |
@@ -46,6 +47,18 @@ module's own flash is never written.
 
 To go back to the board as shipped, copy the stock `dirtyJtag.uf2`.
 
+## Sergei and Mozart with an MX module (Artix-7)
+
+machboot goes into the module's own flash, as on Lakritz (docs/mx.md):
+
+1. Put the module's current system on the SD card first (below, with
+   `--board sergei_mx`): the image replaces it.
+2. Copy `machboot-sv.uf2` to the RP2040 (hold BOOT while plugging in).
+3. `openFPGALoader -c dirtyJtag --fpga-part xc7a35tftg256 -f machboot-sergei_mx.bin`
+   (or `mozart_mx`). The Zeitlos region at 0x300000 is not touched.
+4. Reset the board. In machboot, **F2, Install**, Enter: the system is
+   copied into the slot (compressed) and starts by itself from then on.
+
 ## Lakritz and Konfekt
 
 1. Put Zeitlos's gateware on the SD card (see "Putting systems on the
@@ -78,7 +91,7 @@ python3 mksys.py /media/$USER/SDCARD mach86.bit --name Mach86 --version r32 --bo
 This makes `\SYS\GATEWARE\MACH86\SYSTEM.CFG` (with `name=` and
 `version=`) and the bitstream named for the board: `LAKRITZ.BIT`,
 `KONFEKT.BIT`, `SERGEI0.BIT` to `SERGEI2.BIT`, `MOZART0.BIT` to
-`MOZART2.BIT`. Any FAT partition of the card works. You can also copy
+`MOZART2.BIT`, and `SERGEIX.BIT`, `MOZARTX.BIT` for an MX module. Any FAT partition of the card works. You can also copy
 the files with machboot's **Card reader** page, which shares the card
 with your PC over USB.
 

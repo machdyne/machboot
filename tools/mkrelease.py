@@ -5,7 +5,7 @@ Gather a machboot release (`make release` builds everything first):
   build/release/machboot-<version>/     the files, flat, as they go on GitHub
   build/release/machboot-<version>.zip  the same in one archive
 
-The version is fw/mb.h's MB_VERSION_STR. docs/quickstart.md goes in as
+The version is fw/version.h's. docs/quickstart.md goes in as
 QUICKSTART.md and is also the release's description
 (tools/gh-release.sh).
 
@@ -14,13 +14,16 @@ Usage: mkrelease.py [build-dir]
 import hashlib, os, re, shutil, sys, zipfile
 
 B = sys.argv[1] if len(sys.argv) > 1 else 'build'
-VER = re.search(r'MB_VERSION_STR\s+"([^"]+)"', open('fw/mb.h').read()).group(1)
+_vh = open('fw/version.h').read()
+VER = '%s.%s' % (re.search(r'#define\s+MB_VERSION_MAJOR\s+(\d+)', _vh).group(1),
+		re.search(r'#define\s+MB_VERSION_MINOR\s+(\d+)', _vh).group(1))
 NAME = 'machboot-%s' % VER
 
 FILES = (
     ['machboot-sv.uf2'] +
     ['machboot-%s_ml%d.uf2' % (c, m) for c in ('sergei', 'mozart') for m in (0, 1, 2)] +
     ['machboot-%s_ml%d-sram.bit' % (c, m) for c in ('sergei', 'mozart') for m in (0, 1, 2)] +
+    ['machboot-%s_mx%s' % (c, s) for c in ('sergei', 'mozart') for s in ('.bin', '-sram.bit')] +
     ['machboot-%s%s' % (b, s) for b in ('lakritz', 'konfekt')
      for s in ('-install.bin', '.bin', '-sram.bit')]
 )

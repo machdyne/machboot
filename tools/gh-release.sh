@@ -7,7 +7,7 @@
 #   tools/gh-release.sh            publish
 #   tools/gh-release.sh --draft    a draft, to check on GitHub first
 set -e
-VER=$(sed -n 's/.*MB_VERSION_STR[[:space:]]*"\(.*\)".*/\1/p' fw/mb.h)
+VER=$(sh tools/version.sh)
 DIR=build/release/machboot-$VER
 [ -d "$DIR" ] || { echo "gh-release: $DIR is missing: run make release first"; exit 1; }
 gh release create "v$VER" "$DIR"/* "build/release/machboot-$VER.zip" \

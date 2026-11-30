@@ -18,11 +18,25 @@
  *
  * So a slot is "valid" when the preamble appears within its first 4 KB,
  * and it is "for this FPGA" when VERIFY_ID's IDCODE matches.
+ *
+ * -- And an Artix-7 bitstream (the MX modules; Xilinx UG470) --
+ *
+ *   - optionally, a .bit file header: 00 09, nine bytes, 00 01, then the
+ *     fields 'a' (design), 'b' (part, "xc7a35tftg256-1"), 'c' (date),
+ *     'd' (time), each a 16-bit length and text, and 'e', the 32-bit
+ *     length of the configuration data that follows;
+ *   - dummy words, the bus width detection, and the sync word AA995566;
+ *   - packets: a type 1 write of IDCODE (0x30018001) followed by the
+ *     IDCODE the bitstream was built for, among the first.
+ *
+ * Looked for first: an ECP5 bitstream never has the sync word followed
+ * by that packet, and an Artix-7 one may hold BD B3 in its frames.
  */
 
 #include "flash.h"
 #include "hw.h"
 #include "lib.h"
+#include "mb.h"		/* MB_MAYBE_XC7 */
 
 void flash_identify(flash_info_t *fi)
 {
@@ -76,10 +90,73 @@ int flash_program(uint32_t addr, const uint8_t *p, uint32_t n)
 	return (st & FL_ST_REFUSED) || !(st & FL_ST_DONE) ? -1 : 0;
 }
 
+#ifdef MB_MAYBE_XC7
+static uint32_t get32(uint8_t (*get)(void *ctx, uint32_t off), void *ctx, uint32_t p)
+{
+	return (uint32_t)get(ctx, p) << 24 | (uint32_t)get(ctx, p + 1) << 16 |
+	       (uint32_t)get(ctx, p + 2) << 8 | get(ctx, p + 3);
+}
+
+/* an Artix-7 bitstream: 1 if found (si filled in) */
+static int xc7_parse(uint8_t (*get)(void *ctx, uint32_t off), void *ctx, uint32_t limit, slot_info_t *si)
+{
+	/* the sync word comes within a few hundred bytes (after the .bit
+	   header and the dummy and bus width words): looking no further keeps
+	   this cheap for an ECP5's bitstream, read a byte at a time from flash */
+	uint32_t end = limit < 1024 ? limit : 1024;
+	uint32_t p = 0;
+
+	/* the .bit header's part name */
+	if (end > 16 && get(ctx, 0) == 0x00 && get(ctx, 1) == 0x09) {
+		p = 2 + 9 + 2;
+		while (p + 3 < end) {
+			uint8_t key = get(ctx, p);
+			if (key == 'e' || key < 'a' || key > 'e')
+				break;
+			uint32_t n = (uint32_t)get(ctx, p + 1) << 8 | get(ctx, p + 2);
+			if (key == 'b') {
+				uint32_t k = 0;
+				for (uint32_t i = 0; i < n && k < sizeof(si->part) - 1 && p + 3 + i < end; i++) {
+					char ch = (char)get(ctx, p + 3 + i);
+					if (!ch)
+						break;
+					si->part[k++] = ch;
+				}
+				si->part[k] = 0;
+			}
+			p += 3 + n;
+		}
+	}
+
+	for (; p + 4 <= end; p++) {
+		if (get(ctx, p) != 0xAA || get32(get, ctx, p) != 0xAA995566u)
+			continue;
+		/* IDCODE among the first packets */
+		for (uint32_t q = p + 4; q + 8 <= limit && q < p + 4 + 64 * 4; q += 4) {
+			if (get32(get, ctx, q) == 0x30018001u) {
+				si->valid = 1;
+				si->xc7 = 1;
+				si->has_header = get(ctx, 0) == 0x00 && get(ctx, 1) == 0x09;
+				si->preamble = p;
+				si->idcode = get32(get, ctx, q + 4);
+				return 1;
+			}
+		}
+		break;
+	}
+	si->part[0] = 0;
+	return 0;
+}
+#endif
+
 /* the start of a bitstream, from any source of bytes */
 void bit_parse(uint8_t (*get)(void *ctx, uint32_t off), void *ctx, uint32_t limit, slot_info_t *si)
 {
 	memset(si, 0, sizeof(*si));
+#ifdef MB_MAYBE_XC7
+	if (xc7_parse(get, ctx, limit, si))
+		return;
+#endif
 
 	uint32_t p = 0;
 	uint32_t end = limit < 4096 ? limit : 4096;
@@ -159,6 +236,10 @@ const char *die_name(uint32_t idcode)
 	case 0x41111043: return "ECP5-25F";
 	case 0x41112043: return "ECP5-45F";
 	case 0x41113043: return "ECP5-85F";
+	}
+	/* 7-series: the top four bits are the silicon revision */
+	switch (idcode & 0x0FFFFFFFu) {
+	case 0x0362D093: return "XC7A35T";
 	default: return "unknown FPGA";
 	}
 }

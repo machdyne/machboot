@@ -11,6 +11,9 @@
  *   0x050000   the boot slot at 0x000000 + FW_OFFSET (installed)
  *   0x090000   tinydfu's user area at 0x040000 + FW_OFFSET
  *
+ * On the MX modules (XC7) only 0x120000: there machboot's bitstream is
+ * about 1 MB even compressed (docs/mx.md).
+ *
  * The header (fw/flash.h, fw_header_t; written by tools/mkfw.py):
  * magic "MBFW", the register-map version it needs, length, load
  * address, entry, CRC-32 of the payload, version.
@@ -84,15 +87,23 @@ void boot_main(void)
 	UART(0x0C) = 0x03;
 	UART(0x08) = 0x07;
 
+#ifdef XC7
+	try_base(0x120000);		/* the MX modules (docs/mx.md) */
+#else
 	try_base(0x050000);
 	try_base(0x090000);
+#endif
 
 #ifdef MB_SRAM_TEST
 	/* JTAG test build: the firmware is already in RAM (docs/testing.md) */
 	((void (*)(uint32_t))0x400)(0);
 #endif
 
+#ifdef XC7
+	static const char msg[] = "machboot: no firmware in flash (0x120000)";
+#else
 	static const char msg[] = "machboot: no firmware in flash (0x050000)";
+#endif
 	uputs(msg);
 	uputs("\r\n");
 	for (int i = 0; i < 80 * 30; i++)

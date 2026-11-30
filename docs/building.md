@@ -11,9 +11,12 @@
 | pyfatfs | test SD card images | `pip install pyfatfs "setuptools<81"`; tests only (its `fs` dependency needs `pkg_resources`) |
 | g++, cc | the simulation, the PC build of the firmware | |
 | openFPGALoader / dfu-util | putting it on a board | |
+| openXC7 1.x | the MX modules (Artix-7): nextpnr-xilinx, fasm2frames, xc7frames2bit, prjxray-db | the release package at `/opt/openxc7` (`OPENXC7=`); yosys's `synth_xilinx` (YoWASP's works). docs/mx.md |
+| iverilog | `make mx-test` | |
 
 The Makefile finds native tools first, YoWASP otherwise; override with
-`YOSYS=`, `NEXTPNR=`, `ECPPACK=`, `CROSS=`. machboot 0.4 was built with
+`YOSYS=`, `NEXTPNR=`, `ECPPACK=`, `CROSS=`. The MX builds used openXC7
+2026-11-27. machboot 0.4 was built with
 yosys and nextpnr-ecp5 from YoWASP, xPack riscv-none-elf-gcc 14.2.0,
 xPack arm-none-eabi-gcc 14.2.1 and pico-sdk 1.5.1 (`PICO_SDK_PATH=`).
 
@@ -23,6 +26,8 @@ xPack arm-none-eabi-gcc 14.2.1 and pico-sdk 1.5.1 (`PICO_SDK_PATH=`).
 |---|---|
 | `make` | `build/machboot-lakritz.bin`: the boot-slot image (bitstream at 0, firmware at 0x050000) |
 | `make sram` | `build/machboot-lakritz-sram.bit`: the JTAG test build, firmware in RAM |
+| `make BOARD=sergei_mx` | `build/machboot-sergei_mx.bin`: an MX module's flash image (compressed bitstream at 0, firmware at 0x120000), docs/mx.md; `sram` its JTAG test build |
+| `make mx` | both MX carriers, `all` and `sram` |
 | `make installer` | `build/machboot-lakritz-install.bin`: install mode, for `dfu-util -a 0` on a board with tinydfu (docs/install-mode.md) |
 | `make host` | the PC build of the firmware; runs `tests/run_host.py`; screens in `build/host/` |
 | `make sim` | the whole-system simulation; runs `tests/check_sim.py`; frames in `build/sim/` |

@@ -12,7 +12,9 @@ The two kinds of board keep the systems differently:
   page mostly describes them.
 - **Lakritz and Konfekt** have one system slot, and the Zeitlos region
   is always reserved. Switching to another system copies it into the
-  slot. See "Lakritz and Konfekt: one slot" below.
+  slot. See "Lakritz and Konfekt: one slot" below. **Sergei and Mozart
+  with an MX module** work the same way, with the slot in the module's
+  flash and each system compressed as it is copied (docs/mx.md).
 
 ## What you see
 

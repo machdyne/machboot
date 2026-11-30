@@ -12,7 +12,11 @@
 
 #include <stdint.h>
 
+#ifdef XC7
+#define SETTINGS_OFFSET	0x12E000u	/* the MX modules: 0x12E000-0x12FFFF (docs/mx.md) */
+#else
 #define SETTINGS_OFFSET	0x05E000u	/* within the boot image */
+#endif
 
 enum { KBD_US, KBD_DE };
 

@@ -272,6 +272,46 @@ int main(void)
 	run(10000);
 	CHECK(frames_total - f0 >= 12 && frames_total - f0 <= 12 + 8, "  ML1, 10 s of the system: a probe a second, as on an ML2");
 
+	/* 12. an MX module (Artix-7, docs/mx.md): machboot boots from the
+	   module's flash by itself; the RP2040 loads nothing over JTAG, even
+	   with a menu stored, and watches the link instead */
+	model_idcode = 0x0362D093u;		/* XC7A35T */
+	make_menu(0x41112043u, 40000);		/* an ML's menu UF2, still stored */
+	done = 0;
+	seen_done = 0;
+	fpga_machboot = 1;			/* machboot from the module's flash */
+	uint32_t bb = burst_bits;
+	sv_init(&sv_io, 1);			/* (counts loads from 0 again) */
+	int lm = 0;
+	run(1500);
+	CHECK(sv_family() == 2, "MX: told by its IDCODE (Xilinx), with no instruction shifted");
+	CHECK(sv_loads() == lm && burst_bits == bb, "  nothing loaded over JTAG, though a menu is stored");
+	CHECK(msc_link_is_up(), "  the link watched at power-on: machboot answers");
+	/* Start: machboot tells the RP2040, then sends IPROG (no reset edge) */
+	usbd_before_start();
+	fpga_machboot = 0;			/* the system now: it does not answer */
+	run(1000);
+	CHECK(!msc_link_is_up(), "  Start: machboot gone, the link let go of");
+	f0 = frames_total;
+	run(10000);
+	CHECK(frames_total - f0 >= 8, "  then watched, a probe a second (Zeitlos's network)");
+	/* the system restarts machboot by IPROG: no reset edge either */
+	fpga_machboot = 1;
+	run(2000);
+	CHECK(msc_link_is_up(), "  machboot back by IPROG: found by the watch");
+	fpga_machboot = 0;			/* and gone again without a word */
+	run(5000);
+	CHECK(!msc_link_is_up(), "  lost again ...");
+	fpga_machboot = 1;
+	run(3000);
+	CHECK(msc_link_is_up(), "  ... and found again: a lost link is watched for");
+	/* the reset button: PROGRAM_B, machboot from the module's flash */
+	reset_pulse();
+	fpga_machboot = 1;
+	run(2000);
+	CHECK(msc_link_is_up() && sv_loads() == lm, "  the reset button: machboot answers again, nothing loaded");
+	model_idcode = 0x41112043u;
+
 	printf(fails ? "FAIL power-on: %d failures\n" : "ok   power-on, settings, Start: 0 failures\n", fails);
 	return fails != 0;
 }

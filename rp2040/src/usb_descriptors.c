@@ -14,6 +14,7 @@
 #include <string.h>
 #include "tusb.h"
 #include "pico/unique_id.h"
+#include "sv_rp2040.h"		/* SV_REV */
 
 enum { ITF_JTAG = 0, ITF_CDC, ITF_CDC_DATA, ITF_MSC, ITF_ECM, ITF_ECM_DATA, ITF_COUNT };
 
@@ -59,7 +60,7 @@ const uint8_t *tud_descriptor_configuration_cb(uint8_t index)
 static const char *const str[] = {
 	0,
 	"Machdyne",
-	"machboot supervisor r12",
+	"machboot supervisor " SV_REV,
 	0,			/* serial: the flash's unique ID */
 	"JTAG",
 	"UART",

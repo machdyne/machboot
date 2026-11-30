@@ -435,7 +435,11 @@ const char *rc_error(int r)
 	case XL_R_CANCELLED: return "cancelled";
 	case XL_R_NOLINK: return "the RP2040 did not answer";
 	case RC_READ: return "the card could not be read";
+#ifdef XC7
+	case RC_NOT_BIT: return "it is not an Artix-7 bitstream";
+#else
 	case RC_NOT_BIT: return "it is not an ECP5 bitstream";
+#endif
 	case RC_WRONG_FPGA: return "it is built for another FPGA";
 	case RC_TOO_BIG: return "it is too big for the system slot";
 	default: return "the flash could not be written";
@@ -522,8 +526,12 @@ int systems_plan(uint32_t len, uint32_t self, char *out, int cap)
 	(void)self;
 	out[0] = 0;
 	plan_lost = 0;
+#ifndef XC7
 	if (len > ZEITLOS_REGION - SYSTEM_SLOT)
 		return -1;
+#else
+	(void)len;	/* the MX slot holds it compressed: the copy finds out (fw/install.c) */
+#endif
 	const char *sn = slot_name();
 	if (!sn)
 		return 0;
@@ -535,6 +543,9 @@ int systems_plan(uint32_t len, uint32_t self, char *out, int cap)
 /* the slot: compared at the card's speed, then written (about 60 KB/s) */
 uint32_t systems_copy_s(uint32_t len)
 {
+#ifdef XC7
+	len /= 2;	/* the MX slot: about half is written (fw/xc7c.c) */
+#endif
 	return (len + 59999u) / 60000u;
 }
 

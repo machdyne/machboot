@@ -71,7 +71,8 @@ void page_board(void)
 		else
 			mb_snprintf(buf, sizeof(buf), "Firmware    found at 0x%06x%s", mb.fw_base, mb.install_mode ? " (via tinydfu)" : "");
 		text_at(y++, buf, C_DGREY);
-		mb_snprintf(buf, sizeof(buf), "Boots       0x%06x (PROGRAMN)", mb.slot);
+		mb_snprintf(buf, sizeof(buf), "Boots       0x%06x (%s)", mb.slot,
+		            MB_IDCODE_XILINX(mb.idcode) ? "multiboot" : "PROGRAMN");
 		text_at(y++, buf, C_DGREY);
 		mb_snprintf(buf, sizeof(buf), "Hardware    v%u, features %02x", mb.hwver, mb.features);
 		text_at(y++, buf, C_DGREY);

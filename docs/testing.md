@@ -9,6 +9,7 @@ every push.
 | `make sv-test` | the RP2040 supervisor's code on the PC: JTAG, the ECP5 loader, the link, the system cache (`rp2040/tests/`) |
 | `make xlink-test` | the link's RTL (`rtl/mb_xlink.v`) in CXXRTL against a real-time SPI master |
 | `make sim` | the whole SoC in CXXRTL: boot ROM, firmware, flash, SD card, DVI and USB at the pins |
+| `make mx-test` | tests/mx in iverilog: the MX test firmware on its gateware, and machboot's IPROG (rtl/mb_iprog_xc7.v), on a model of ICAPE2 |
 
 ## The PC build (`make host`)
 
@@ -31,6 +32,10 @@ and checks what they say. The cases cover:
 - **Settings:** changed, kept, and only the settings sectors written.
 - **Sergei and Mozart:** the link to the RP2040, settings over the link,
   the list of systems, and not one write to the module's flash.
+- **The MX modules** (`mbhost-mx`): the firmware's compressor against
+  `tools/xc7compress.py` byte for byte; installing into the slot
+  compressed, again (nothing written), a new version, an ECP5 bitstream
+  refused; Start by IPROG to 0x130000 (docs/mx.md).
 
 The flash model enforces the controller's rules (the write fence, NOR
 programming only clearing bits). The SD card model (`tests/sdmodel.c`)
@@ -44,7 +49,8 @@ The RP2040 code that does not touch its hardware: the dirtyJTAG
 protocol, the ECP5 SRAM load against a model of the FPGA's JTAG port,
 the link protocol, and the system cache with a modelled flash. The cache
 tests copy, list, remove and run systems, cut the power at chosen
-writes, and unplug the PC's USB in the middle of a copy.
+writes, and unplug the PC's USB in the middle of a copy. With an MX's
+IDCODE in the model, nothing is loaded and the link is watched instead.
 
 ## Simulation (`make sim`)
 

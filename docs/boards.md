@@ -10,11 +10,16 @@ host ports there are, and where the system it starts lives (`SYS_SLOT`).
 | Konfekt | `BOARD=konfekt`: `all sram installer` | LFE5U-12F | the same as Lakritz, with 1 USB host port and the console on USB-C only |
 | Sergei ML0 / ML1 / ML2 | `make sechzig uf2` (all six), or `BOARD=sergei_ml2 sram` | 25F / 45F / 45F | machboot loaded by the RP2040 at power-on; the list of systems kept in the RP2040's flash; the card reader through the RP2040; 2 USB host ports |
 | Mozart ML0 / ML1 / ML2 | as Sergei | 25F / 45F / 45F | the same |
+| Sergei / Mozart MX (MX1, MX2) | `make mx`, or `BOARD=sergei_mx` (`all sram`) | XC7A35T | machboot in the module's flash; the list of systems with one slot, written compressed; the card reader through the RP2040; 2 USB host ports: docs/mx.md |
 
 `BOARD` in the gateware: the carrier in bits 7:0 (1 Lakritz, 2 Sergei,
-3 Mozart, 5 Konfekt), the Sechzig module in bits 15:8 (0, 1, 2). The
-menu shows "Sergei ML2"; Install looks for `SERGEI2.BIT`, `MOZART0.BIT`,
+3 Mozart, 5 Konfekt), the Sechzig module in bits 15:8 (0, 1, 2; 0x10
+for an MX, MX1 and MX2 alike). The menu shows "Sergei ML2" or "Sergei
+MX"; Install looks for `SERGEI2.BIT`, `MOZART0.BIT`, `SERGEIX.BIT`,
 `KONFEKT.BIT`, `LAKRITZ.BIT` in each system's folder.
+
+The MX modules have their own firmware build (`build/fw-mx.img`: the
+flash layout differs) and are described in **docs/mx.md**.
 
 ## Konfekt
 

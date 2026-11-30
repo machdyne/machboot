@@ -139,9 +139,14 @@ static int settings_text(char *b, int cap)
 	                    cfg.autostart ? 1 : 0, cfg.wait_s, cfg.kbd == KBD_DE ? "de" : "us");
 	if (n < 0 || n >= cap)
 		return 0;
+#ifdef MB_SLOT
+	return n;		/* the list is the module's own (sys.list) */
+#else
 	return n + systems_text(b + n, cap - n);
+#endif
 }
 
+#ifndef MB_SLOT
 static void settings_from_text(const char *s, uint32_t n)
 {
 	systems_clear();		/* the text has the whole list */
@@ -166,6 +171,7 @@ static void settings_from_text(const char *s, uint32_t n)
 			systems_line(line, l);
 	}
 }
+#endif
 
 int usbd_init(void)
 {
@@ -180,11 +186,13 @@ int usbd_init(void)
 	/* The RP2040 hands over the settings it keeps as soon as it sees us
 	   (it looks every few ms after loading the menu itself); without
 	   them the defaults stand, and later ones still apply. */
+#ifndef MB_SLOT
 	uint32_t t0 = ms_now();
 	while (!got_settings && ms_now() - t0 < 400)
 		usbd_poll();
 	if (got_settings)
 		con_puts("xlink: settings from the RP2040\n");
+#endif
 	return 1;
 }
 
@@ -350,6 +358,13 @@ static void serve(uint32_t len)
 		reply(op, tag, 0, 0, 4);
 		return;
 	case 6: {			/* SET: the settings the RP2040 keeps */
+#ifdef MB_SLOT
+		/* an MX module keeps its own, in its flash with machboot
+		   (docs/mx.md): the carrier's are not this module's */
+		got_settings = 1;
+		reply(op, tag, 0, 0, 4);
+		return;
+#else
 		char *txt = (char *)txtw;
 		uint32_t n = len - 4 < TXT_MAX ? len - 4 : TXT_MAX;
 		for (uint32_t i = 0; i < n; i += 4) {
@@ -363,6 +378,7 @@ static void serve(uint32_t len)
 		reply(op, tag, 0, 0, 4);
 		usbd.msc_events++;	/* the menu redraws */
 		return;
+#endif
 	}
 	case 7: {			/* GET */
 		memset(txtw, 0, TXT_MAX);
@@ -616,7 +632,9 @@ void usbd_poll(void)
 		heard_at = ms_now();
 		if (usbd.rp2040 != 2) {
 			usbd.rp2040 = 2;
+#ifndef MB_SLOT
 			settings_remote = 1;	/* kept by the RP2040 from now on */
+#endif
 			usbd.msc_events++;
 			con_puts("xlink: the RP2040 answers\n");
 		}

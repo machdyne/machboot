@@ -25,8 +25,12 @@ const char *board_file(uint32_t board)
 {
 	static char s[13];
 	if ((board & 0xff) == 2 || (board & 0xff) == 3) {
-		/* SERGEI0.BIT ... MOZART2.BIT: one file per carrier and module */
-		mb_snprintf(s, sizeof(s), "%s%u.BIT", (board & 0xff) == 2 ? "SERGEI" : "MOZART", (board >> 8) & 0xff);
+		/* SERGEI0.BIT ... MOZART2.BIT: one file per carrier and module;
+		   SERGEIX.BIT, MOZARTX.BIT for an MX (module 0x10) */
+		if (((board >> 8) & 0xff) == 0x10)
+			mb_snprintf(s, sizeof(s), "%sX.BIT", (board & 0xff) == 2 ? "SERGEI" : "MOZART");
+		else
+			mb_snprintf(s, sizeof(s), "%s%u.BIT", (board & 0xff) == 2 ? "SERGEI" : "MOZART", (board >> 8) & 0xff);
 		return s;
 	}
 	switch (board & 0xff) {

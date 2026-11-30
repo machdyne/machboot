@@ -31,6 +31,11 @@ enum {
 };
 
 uint32_t ecp5_idcode(void);
+/* the IDCODE any IEEE 1149.1 chip with one gives after Test-Logic-Reset,
+   with no instruction shifted: an ECP5's and an Artix-7's alike (the
+   ECP5's 8-bit IDCODE instruction means nothing to an Artix-7's 6-bit IR) */
+uint32_t jtag_idcode(void);
+#define IDCODE_XILINX(id)	(((id) & 0xFFFu) == 0x093u)	/* manufacturer 0x049: an MX module */
 extern uint32_t ecp5_last_idcode;	/* what the last ecp5_idcode() read */
 uint32_t ecp5_status(void);
 

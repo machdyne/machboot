@@ -20,6 +20,9 @@
  *   board:N idcode:HEX fwbase:HEX                   machine setup (before the first key)
  *   sechzig                                         a Sergei/Mozart SRAM build: system at 0,
  *                                                   the whole flash locked, firmware in RAM
+ *   mx                                              an MX module, installed (docs/mx.md): XC7A35T,
+ *                                                   firmware at 0x120000, slot 0x130000, the
+ *                                                   link to the RP2040
  *   ports:N                                         USB host ports (Konfekt: 1)
  *   xl:...                                          the RP2040 on the XA-XD link: fw/host/xlink_host.c
  *   installer                                       the installer gateware: the fence protects
@@ -52,6 +55,7 @@ static uint32_t reads, lsr_reads;
 static uint32_t board = 1, idcode = 0x41111043, fwbase = 0x050000;
 static int installer;
 static int sechzig;		/* a Sechzig SRAM build: system at 0, the whole flash locked */
+static int mx;			/* an MX module installed: its layout and fence */
 static int usb_roots = 2;	/* the host controller's ports (Konfekt: 1) */
 extern int ud_present;
 extern int xl_present;
@@ -149,7 +153,7 @@ uint32_t sys_rd(uint32_t off)
 	case SYS_BOARD: return board;
 	case SYS_FEATURES: return FEAT_VIDEO | FEAT_USBH | FEAT_SD | FEAT_PROGN | (installer ? FEAT_INSTALLER : 0) | (ud_present ? FEAT_USBD : 0) | (xl_present ? FEAT_RPLINK : 0);
 	case SYS_IDCODE: return idcode;
-	case SYS_SLOT: return sechzig ? 0 : 0x060000;
+	case SYS_SLOT: return sechzig ? 0 : mx ? 0x130000 : 0x060000;
 	case SYS_RECONFIG: return 0x5A520001;
 	default: return 0;
 	}
@@ -158,7 +162,7 @@ uint32_t sys_rd(uint32_t off)
 void sys_wr(uint32_t off, uint32_t v)
 {
 	if (off == SYS_RECONFIG && v == RECONFIG_KEY) {
-		fprintf(stderr, "[RECONFIG: the FPGA would load 0x%06x]\n", (installer || sechzig) ? 0 : 0x060000);
+		fprintf(stderr, "[RECONFIG: the FPGA would load 0x%06x]\n", (installer || sechzig) ? 0 : mx ? 0x130000 : 0x060000);
 		snap("reconfig");
 		save_flash();
 		exit(0);
@@ -225,6 +229,8 @@ static int locked(uint32_t a)
 		return a >= 0x100000u;
 	if (sechzig)
 		return 1;
+	if (mx)
+		return (a < 0x130000u && !(a >= 0x12E000u && a < 0x130000u)) || a >= 0x300000u;
 	return a < LOCK_END && !(a >= WIN_START && a < WIN_END);
 }
 
@@ -235,9 +241,9 @@ uint32_t flash_reg(uint32_t off)
 	if (off == FL_STATUS)
 		return fl_status;
 	if (off == FL_LOCK)
-		return (installer || sechzig) ? 0 : LOCK_END;
+		return (installer || sechzig) ? 0 : mx ? 0x130000u : LOCK_END;
 	if (off == FL_LOCK_FROM)
-		return installer ? 0x100000u : sechzig ? 0 : 0x1000000u;
+		return installer ? 0x100000u : sechzig ? 0 : mx ? 0x300000u : 0x1000000u;
 	return 0;
 }
 
@@ -388,6 +394,7 @@ int main(int argc, char **argv)
 		else if (!strncmp(t, "fwbase:", 7)) fwbase = (uint32_t)strtoul(t + 7, 0, 16);
 		else if (!strcmp(t, "installer")) installer = 1;
 		else if (!strcmp(t, "sechzig")) { sechzig = 1; fwbase = 0; xl_present = 1; }
+		else if (!strcmp(t, "mx")) { mx = 1; board = 0x1002; idcode = 0x0362D093; fwbase = 0x120000; xl_present = 1; }
 		else if (!strncmp(t, "ports:", 6)) usb_roots = atoi(t + 6);
 		else if (!strcmp(t, "usbd")) ud_present = 1;
 		else break;

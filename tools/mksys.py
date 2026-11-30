@@ -20,10 +20,17 @@ import argparse, os, re, shutil, sys
 
 BOARDS = {'lakritz': 'LAKRITZ', 'sergei2': 'SERGEI2', 'sergei_ml2': 'SERGEI2', 'mozart2': 'MOZART2',
           'mozart_ml2': 'MOZART2', 'obst': 'OBST', 'konfekt': 'KONFEKT', 'minze': 'MINZE',
-          'schoko': 'SCHOKO', 'noir': 'NOIR', 'klinge': 'KLINGE'}
+          'schoko': 'SCHOKO', 'noir': 'NOIR', 'klinge': 'KLINGE',
+          'sergei_ml0': 'SERGEI0', 'sergei_ml1': 'SERGEI1', 'mozart_ml0': 'MOZART0', 'mozart_ml1': 'MOZART1',
+          # the MX modules (Artix-7, MX1 and MX2 alike): docs/mx.md
+          'sergei_mx': 'SERGEIX', 'mozart_mx': 'MOZARTX'}
 
 def looks_like_bitstream(b):
-    """the check machboot makes (fw/flash.c): the preamble in the first 4 KB"""
+    """the check machboot makes (fw/flash.c): in the first 4 KB, an ECP5's
+    preamble, or an Artix-7's sync word followed by its IDCODE packet"""
+    s = b.find(b'\xaa\x99\x55\x66', 0, 4096)
+    if s >= 0 and b.find(b'\x30\x01\x80\x01', s, s + 260) >= 0:
+        return True
     return b.find(b'\xbd\xb3', 0, 4096) >= 0
 
 def main():

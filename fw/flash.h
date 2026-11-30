@@ -16,7 +16,8 @@ typedef struct {
 } flash_info_t;
 
 typedef struct {
-	int valid;		/* an ECP5 bitstream starts here */
+	int valid;		/* an ECP5 or Artix-7 bitstream starts here */
+	int xc7;		/* ... an Artix-7 one (preamble: where its sync word is) */
 	int has_header;		/* a .bit file's header is still in front of it */
 	uint32_t preamble;	/* flash address of the 0xBDB3 preamble */
 	uint32_t idcode;	/* from its VERIFY_ID command; 0 if none found */
