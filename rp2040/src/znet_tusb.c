@@ -15,8 +15,14 @@
 #include "tusb.h"
 #include "znet.h"
 
-/* RNDIS's; ECM gives the PC its address in a string (usb_descriptors.c) */
+/* RNDIS's; ECM gives the PC its address in a string (usb_descriptors.c).
+   TinyUSB 0.16 and later (pico-sdk 2.x) declare it without const; 0.15
+   (pico-sdk 1.5.x) with it: the definition has to match. */
+#if TUSB_VERSION_MAJOR > 0 || TUSB_VERSION_MINOR >= 16
+uint8_t tud_network_mac_address[6] = { 0x02, 0x5A, 0x00, 0x00, 0x00, 0x01 };
+#else
 const uint8_t tud_network_mac_address[6] = { 0x02, 0x5A, 0x00, 0x00, 0x00, 0x01 };
+#endif
 
 bool tud_network_recv_cb(const uint8_t *src, uint16_t size)
 {
