@@ -197,6 +197,16 @@ int usbd_init(void)
 
 void usbd_before_start(void)
 {
+	/* The RP2040 lets PROGRAMN through only when it has been told first;
+	   otherwise it takes it for the reset button and loads the menu again,
+	   whose countdown starts the same system again -- for ever. Right
+	   after the menu is loaded the link may not be up yet (the countdown
+	   can be shorter than that), so wait for the RP2040 a little. With
+	   other firmware on the RP2040 (dirtyJtag) it never answers: then
+	   this only delays the start. */
+	uint32_t tw = ms_now();
+	while (usbd.rp2040 == 1 && ms_now() - tw < 2000)
+		usbd_poll();
 	if (usbd.rp2040 != 2)
 		return;			/* no machboot-sv: nobody to tell */
 	starting = 1;

@@ -372,7 +372,7 @@ def board_cases(c, z25):
     z45 = bitstream(0x41112043)
     S2 = 'sechzig board:0x0202 idcode:41112043 '
     fi = sechzig_flash(z45)
-    ok &= run('sergei_ml2_boot', fi, S2 + 'wait:1200 snap:sergei_ml2_startup wait:4000',
+    ok &= run('sergei_ml2_boot', fi, S2 + 'wait:1200 snap:sergei_ml2_startup wait:6500',
               ['Machdyne Sergei ML2', 'Starting Zeitlos in', '[RECONFIG: the FPGA would load 0x000000]'], exe=X)
     ok &= run('sergei_ml2_board', fi, S2 + "f8 left 'b right wait:50 snap:sergei_ml2_board",
               ['Sergei ML2', 'ECP5-45F', 'USB 2'], ['Card reader (later)'], exe=X)
@@ -382,7 +382,7 @@ def board_cases(c, z25):
                'installing comes with the RP2040'], card=c['c008'], exe=X)
     # a changed setting, then Start: the module flash is the same, byte for byte
     ok &= run('sergei_ml2_settings', fi, S2 + "f8 left 't right wait:50 enter wait:50 snap:sergei_ml2_settings "
-              "esc wait:50 left 's right wait:50 enter wait:500", ['the RP2040 keeps them', '[RECONFIG: the FPGA would load 0x000000]'], card=c['c008'], exe=X)
+              "esc wait:50 left 's right wait:50 enter wait:2500", ['the RP2040 keeps them', '[RECONFIG: the FPGA would load 0x000000]'], card=c['c008'], exe=X)
     ok &= check(flash_out('sergei_ml2_settings') is None, 'Sergei ML2: not one write to the module flash')
     ok &= run('mozart_ml0_board', sechzig_flash(z25), "sechzig board:0x0003 idcode:41111043 f8 left 'b right wait:50 snap:mozart_ml0_board",
               ['Mozart ML0', 'ECP5-25F'], exe=X)
@@ -443,7 +443,8 @@ def xlink_cases(c):
     ok &= run('xl_start', fi, S2 + 'xl:on wait:300 enter wait:2000',
               ['[xl: START: status 0', '[RECONFIG: the FPGA would load 0x000000]'], card=c['c008'], exe=X)
     # no machboot-sv: Start goes ahead without waiting
-    ok &= run('xl_start_alone', fi, S2 + 'enter wait:2000', ['[RECONFIG: the FPGA would load 0x000000]'],
+    # no RP2040 answering (dirtyJtag on it): Start waits 2 s for it, then starts anyway
+    ok &= run('xl_start_alone', fi, S2 + 'enter wait:4500', ['[RECONFIG: the FPGA would load 0x000000]'],
               ['[xl: START'], card=c['c008'], exe=X)
     # the RP2040 goes quiet (reset, or its old firmware back): the page notices
     ok &= run('xl_gone', fi, S2 + 'xl:on wait:200 ' + CARD + 'xl:off wait:4000 snap:xl_gone',
