@@ -17,7 +17,10 @@
 module mb_ram #(
 	parameter WORDS = 22528,		// 88 KB
 	parameter ADDR_BITS = 15,
-	parameter ROM_FILE = "build/bootrom.hex",
+	// the boot ROM: every top names its own (bootrom.hex, -sram, -mx).
+	// No default file: yosys reads it before the top's value is known,
+	// so a default would have to exist even in builds that never use it.
+	parameter ROM_FILE = "",
 	// JTAG test builds only (make sram): the firmware preloaded at 0x400,
 	// so the menu runs with nothing in flash. Empty: no initial contents.
 	parameter RAM_FILE = ""
@@ -37,9 +40,10 @@ module mb_ram #(
 	reg [31:0] mem [0:WORDS-1];
 	reg [31:0] rom [0:255];
 
-	initial $readmemh(ROM_FILE, rom);
-
 	generate
+		if (ROM_FILE != "") begin : bootrom
+			initial $readmemh(ROM_FILE, rom);
+		end
 		if (RAM_FILE != "") begin : preload
 			initial $readmemh(RAM_FILE, mem);
 		end

@@ -22,7 +22,7 @@
  */
 
 module mb_soc #(
-	parameter RAM_INIT = "build/bootrom.hex",
+	parameter RAM_INIT = "",		// the boot ROM's file: the top names it
 	parameter RAM_PRELOAD = "",		// JTAG test builds: firmware in RAM
 	parameter FONT_FILE = "build/font.hex",
 	parameter [31:0] BOARD = 32'd0,
