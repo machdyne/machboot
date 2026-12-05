@@ -6,7 +6,6 @@
  */
 
 #include <stdint.h>
-#include <string.h>
 #include "systems.h"
 #include "mb.h"
 #include "lib.h"

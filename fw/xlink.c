@@ -43,7 +43,6 @@
  */
 
 #include <stdint.h>
-#include <string.h>
 #include "usbd.h"
 #include "hw.h"
 #include "mb.h"
