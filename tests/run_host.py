@@ -468,6 +468,15 @@ def systems_cases(c):
                'default, module', 'Enter starts Zeitlos from the module', 'Mach86 0.1'],
               ['To make room'], card=c['c008'], exe=X)
     ok &= check(flash_out('sys_install') is None, 'systems: not one write to the module flash')
+    # the same version again (a rebuild keeps its version): Enter copies it again
+    ok &= run('sys_reinstall', fi, S2 + 'xl:on wait:300 ' + INST + 'down wait:50 enter wait:3000 snap:sys_reinstall_hint '
+              'enter wait:3000 snap:sys_reinstall_done',
+              ['Mach86 0.1 is installed: start it from Start.', 'Enter copies it again from the SD card',
+               'for a new build with the same version.', 'Mach86 0.1 is installed again.'],
+              card=c['c008'], exe=X)
+    ok &= check(open(os.path.join(B, 'sys_reinstall.serial.txt')).read().count('systems: copying Mach86 0.1') == 2,
+                'systems: the same version copied a second time when asked')
+    ok &= check(flash_out('sys_reinstall') is None, 'systems: reinstalling: not one write to the module flash')
     # a cached one, moved to the top, starts over JTAG: no write
     ok &= run('sys_start_cached', fi, S2 + m86 + 'xl:on wait:300 f8 down wait:20 snap:sys_cached_hint f3 wait:50 snap:sys_moved enter wait:4000',
               ['Enter starts Mach86 from flash (nothing is written)', 'default, in flash',
@@ -552,6 +561,12 @@ def slot_cases(c):
     ok &= run('slot_update', fi, 'wait:300 f8 f2 wait:100 snap:slot_update_hint enter wait:6000 snap:slot_update_done',
               ['Enter copies Zeitlos 0.0.9 from the SD card into flash', 'The Zeitlos region is not touched.',
                'Zeitlos 0.0.9 is installed.'], card=c['c009'], exe=X)
+    # the same version again: Enter installs it again (compared first, so
+    # the same file writes nothing)
+    ok &= run('slot_reinstall', fi, 'wait:300 f8 f2 wait:100 enter wait:6000 snap:slot_reinstall_hint '
+              'enter wait:6000 snap:slot_reinstall_done',
+              ['Zeitlos 0.0.9 is installed: start it from Start.', 'Enter installs it again from the card',
+               'Zeitlos 0.0.9 is installed again.'], card=c['c009'], exe=X)
     return ok
 
 # ---- the MX modules (Artix-7), installed: docs/mx.md ----

@@ -15,6 +15,20 @@
 #include "ui_int.h"
 #include "systems.h"
 
+/* the same name and version installed: can Enter install it again? Yes,
+   except the module's own system on Sergei and Mozart, which is in the
+   module's flash and not machboot's to write (a copy into the RP2040's
+   would still not be what Start starts) */
+static int reinstall_ok(const sysent_t *e)
+{
+#ifdef MB_SLOT
+	(void)e;
+	return 1;
+#else
+	return !e->module;
+#endif
+}
+
 void page_install(void)
 {
 	static const keyhint_t k[] = {
@@ -82,7 +96,21 @@ void page_install(void)
 		text_at(y, buf, C_GREY);
 	} else if (in_flash && !strcmp_ci(e->ver, ce->ver)) {
 		mb_snprintf(buf, sizeof(buf), "%s %s is installed: start it from Start.", ce->name, ce->ver);
-		text_at(y, buf, C_GREY);
+		text_at(y++, buf, C_GREY);
+		if (reinstall_ok(e)) {
+			/* the same version, maybe not the same file: a rebuild keeps
+			   its version, so Enter installs it again when asked */
+			y++;
+#ifdef MB_SLOT
+			text_at(y++, "Enter installs it again from the card: only what", C_WHITE);
+			text_at(y++, "differs from flash is written (for a new build", C_WHITE);
+			text_at(y++, "with the same version).", C_WHITE);
+#else
+			mb_snprintf(buf, sizeof(buf), "Enter copies it again from %s (about %u s),", src_name(ce), systems_copy_s(ce->bit.size));
+			text_at(y++, buf, C_WHITE);
+			text_at(y++, "for a new build with the same version.", C_WHITE);
+#endif
+		}
 	} else if (!e && sys_n >= SYS_MAX) {
 		mb_snprintf(buf, sizeof(buf), "The list is full (%d): remove one first.", SYS_MAX);
 		text_at(y, buf, C_GREY);
@@ -130,7 +158,8 @@ static void install_entry(card_entry_t *ce)
 {
 	const sysent_t *e = systems_find(ce->name);
 	int in_flash = e && (e->module || e->cached);
-	if (!ce->has_bit || (in_flash && !strcmp_ci(e->ver, ce->ver)) || (!e && sys_n >= SYS_MAX))
+	int again = in_flash && !strcmp_ci(e->ver, ce->ver);
+	if (!ce->has_bit || (again && !reinstall_ok(e)) || (!e && sys_n >= SYS_MAX))
 		return;
 #ifdef MB_SLOT
 	if (!systems_slot_writes(ce)) {
@@ -152,7 +181,7 @@ static void install_entry(card_entry_t *ce)
 	int r = do_copy(0, ce, 1);
 	inst_running = 0;
 	if (r == XL_R_OK)
-		mb_snprintf(inst_msg, sizeof(inst_msg), "%s %s is installed.", ce->name, ce->ver);
+		mb_snprintf(inst_msg, sizeof(inst_msg), again ? "%s %s is installed again." : "%s %s is installed.", ce->name, ce->ver);
 	else if (r == XL_R_CANCELLED)
 		mb_snprintf(inst_msg, sizeof(inst_msg), "Cancelled: %s was not installed.", ce->name);
 	else
