@@ -11,7 +11,7 @@
 #define MB_VERSION_H
 
 #define MB_VERSION_MAJOR	0
-#define MB_VERSION_MINOR	6
+#define MB_VERSION_MINOR	7
 
 #define MB_VERSION_S_(x)	#x
 #define MB_VERSION_S(x)		MB_VERSION_S_(x)
